@@ -1693,6 +1693,8 @@ async function diag() {
   const out = []; const t0 = () => performance.now();
   const step = async (name, fn) => { const a = t0(); try { const r = await fn(); out.push(`OK ${name} (${Math.round(t0() - a)} ms): ${String(r).slice(0, 160)}`); } catch (e) { out.push(`FEHLER ${name}: ${e.status || ''} ${String(e.message || e).slice(0, 200)}`); } addMsg('j', out.join('\n'), { noSave: true }); out.length = 0; };
   const msgs = [{ role: 'user', content: 'Antworte nur mit dem Wort: Bereit' }];
+  await step('Groq erreichbar (401 = gut)', async () => { const r = await fetch('https://api.groq.com/openai/v1/models', { headers: { Authorization: 'Bearer test' } }); return 'HTTP ' + r.status; });
+  await step('Groq mit gespeichertem Schlüssel', async () => { if (!Cloud.key) return 'kein Schlüssel gespeichert'; const j = await Cloud.req('/models'); return (j.data || []).map(m => m.id).slice(0, 8).join(', '); });
   await step('LLM7 Modelle', async () => { const j = await Cloud.req('/models', null, 'https://api.llm7.io/v1', 'unused'); return (j.data || []).filter(m => m.usage_based_only === false).map(m => m.id).join(', '); });
   for (const m of ['gemma4:31b', 'gpt-oss:20b', 'mistral-Nemo-Instruct-2407'])
     await step('LLM7 ' + m, async () => { const j = await Cloud.req('/chat/completions', { model: m, messages: msgs, max_tokens: 50 }, 'https://api.llm7.io/v1', 'unused'); return JSON.stringify(j.choices && j.choices[0] && j.choices[0].message); });
