@@ -611,7 +611,8 @@ const Neural = {
       this.lib = this.lib || await import(PIPER);
       if (this.lib.TtsSession) this.lib.TtsSession._instance = null;
       const id = settings.neuralVoice;
-      this.session = await this.lib.TtsSession.create({ voiceId: id, progress: p => { if (p && p.total) neuralUI(p); } });
+      const wl = Object.assign({}, this.lib.TtsSession.WASM_LOCATIONS || {}, { onnxWasm: 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/' });
+      this.session = await this.lib.TtsSession.create({ voiceId: id, wasmPaths: wl, progress: p => { if (p && p.total) neuralUI(p); } });
       this.voice = id; this.status = 'ready';
     } catch (e) { this.status = 'error'; this.err = e.message || String(e); }
     neuralUI();
@@ -1169,7 +1170,7 @@ async function handle(raw, opts = {}) {
   }
 
   /* --- Taschenlampe, WLAN, Bluetooth, Lautstärke --- */
-  if (/taschenlampe|\blicht\b|lampe/.test(q) && !/licht(geschwindigkeit|jahr)/.test(q)) {
+  if (/taschenl\w*|\blicht\b|lampe/.test(q) && !/licht(geschwindigkeit|jahr)/.test(q)) {
     const on = !/\b(aus|ausschalten|ausmachen|abschalten|off)\b/.test(q);
     return offer(on ? `${ack()} Taschenlampe an.` : `${ack()} Taschenlampe aus.`, { url: scURL(on ? 'Jarvis Licht an' : 'Jarvis Licht aus'), label: on ? 'Licht an' : 'Licht aus' });
   }
