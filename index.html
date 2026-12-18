@@ -206,6 +206,12 @@ textarea.in{min-height:80px;resize:vertical}
     <label class="toggle"><span>Einfache Aktionen sofort ausführen<small>Licht, Timer, Apps. Anrufe, Nachrichten und Termine fragen immer nach.</small></span><input type="checkbox" class="sw" id="sAuto"></label>
     <label class="toggle"><span>Apps immer über Kurzbefehl öffnen<small>Zuverlässiger, wenn ein direkter App-Link nicht reagiert</small></span><input type="checkbox" class="sw" id="sAppsSc"></label>
   </div>
+  <div class="card" id="gptCard">
+    <h3>ChatGPT-Abo nutzen</h3>
+    <p class="note" style="margin-top:0">Jarvis erledigt Befehle (Licht, Timer, Termine …) selbst und gibt alle freien Fragen an Ihre ChatGPT-App weiter. Das nutzt Ihr bestehendes Abo, ohne Zusatzkosten. Benötigt die ChatGPT-App und den Kurzbefehl „Jarvis ChatGPT“ (Anleitung unter Hilfe).</p>
+    <label class="toggle"><span>Freie Fragen an ChatGPT geben</span><input type="checkbox" class="sw" id="sGpt"></label>
+    <button class="btn" id="gptTest" type="button">Kurzbefehl testen</button>
+  </div>
   <div class="card" id="cloudCard">
     <h3>Cloud-KI: Jarvis versteht alles (kostenlos)</h3>
     <p class="note" style="margin-top:0">Läuft sofort ohne Anmeldung über freie Dienste (LLM7, Pollinations). Optional: Mit einem eigenen kostenlosen Groq-Schlüssel antwortet Jarvis schneller und zuverlässiger (rund 100 Anfragen pro Modell und Tag).</p>
@@ -336,7 +342,7 @@ const store = {
 };
 const K = { mem: 'jarvis.v1.memory', set: 'jarvis.v1.settings', chat: 'jarvis.v1.chat', key: 'jarvis.v1.cloudkey' };
 const DEF = { anrede: '', form: 'sie', city: '', voiceURI: '', rate: 1, pitch: 1, speak: true, convo: false, autoRun: true,
-  appsViaShortcut: false, sfx: true, boot: true, neuralVoice: 'de_DE-thorsten-medium', lastBrief: 0, cloudOn: true, cloudProvider: 'groq', llm7Models: [], cloudMem: true, cloudModels: [], model: 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC', llmAuto: false, onboarded: false };
+  appsViaShortcut: false, chatgpt: false, sfx: true, boot: true, neuralVoice: 'de_DE-thorsten-medium', lastBrief: 0, cloudOn: true, cloudProvider: 'groq', llm7Models: [], cloudMem: true, cloudModels: [], model: 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC', llmAuto: false, onboarded: false };
 let settings = Object.assign({}, DEF, store.get(K.set, {}));
 let memory = store.get(K.mem, []);
 let chat = store.get(K.chat, []);
@@ -926,7 +932,7 @@ function cloudUI(msg) {
   brainUI();
 }
 function brainUI() {
-  $('#llmState').textContent = Cloud.available() ? (Cloud.key ? 'Cloud (' + Cloud.p.name + ')' : 'Cloud (frei)') : LLM.status === 'ready' ? 'lokal' : LLM.status === 'loading' ? 'lokal lädt …' : 'nur Befehle';
+  $('#llmState').textContent = settings.chatgpt ? 'ChatGPT (Abo)' : Cloud.available() ? (Cloud.key ? 'Cloud (' + Cloud.p.name + ')' : 'Cloud (frei)') : LLM.status === 'ready' ? 'lokal' : LLM.status === 'loading' ? 'lokal lädt …' : 'nur Befehle';
 }
 
 /* Die Cloud-KI versteht freie Sprache und übersetzt sie in Jarvis-Befehle */
@@ -1079,7 +1085,11 @@ async function handle(raw, opts = {}) {
   }
 
   /* --- Cloud-KI versteht alles Freie und übersetzt es in Befehle --- */
-  if (!opts.fromAI && Cloud.available()) {
+  if ((m = text.match(/^(?:frag(?:e)?|fragen)\s+(?:mal\s+)?(?:chat\s?gpt|gpt)[\s,:]*(.*)$/i)) || (m = text.match(/^(?:chat\s?gpt)[\s,:]+(.+)$/i))) {
+    if (m[1].trim()) return askChatGPT(m[1].trim());
+    state.pending = { ask: t => askChatGPT(t) }; return say('Was soll ich ChatGPT fragen?');
+  }
+  if (!opts.fromAI && Cloud.available() && !settings.chatgpt) {
     try { return await aiRoute(text); }
     catch (e) { addMsg('j', 'Die freie KI antwortet gerade nicht, ich nutze meine Grundfunktionen.' + (Cloud.lastErrors && Cloud.lastErrors.length ? '\n\nDetails: ' + Cloud.lastErrors.join(' | ') : ''), { noSave: true }); }
   }
@@ -1290,6 +1300,9 @@ async function handle(raw, opts = {}) {
     if (hits.length) return say(`Dazu habe ich gespeichert:\n${hits.slice(0, 6).map(e => '• ' + e.text).join('\n')}`);
   }
 
+  /* --- Freie Fragen an das ChatGPT-Abo (über Kurzbefehl) --- */
+  if (settings.chatgpt && !opts.fromAI) return askChatGPT(text);
+
   /* --- Freies Denken: lokales Modell --- */
   const isQuestion = /^(was|wer|wie|wieso|warum|weshalb|wo|wann|welche|welcher|welches|erklär|erkläre|erzähl|kannst du|weißt du|weisst du)\b/.test(q);
   if (LLM.status === 'ready' && !opts.fromAI) {
@@ -1306,6 +1319,15 @@ async function handle(raw, opts = {}) {
   return say(`Das habe ich nicht verstanden. ${S('Sagen Sie', 'Sag')} zum Beispiel „Taschenlampe an“, „Wetter morgen“ oder „Merke dir …“. Damit ich alles verstehe, ${S('richten Sie', 'richte')} in den Einstellungen die kostenlose Cloud-KI ein.`, { actions: [{ label: 'Beispiele ansehen', run: () => show('help') }] });
 }
 
+function gptPrompt(q) {
+  const facts = memory.slice(-15).map(e => e.text).join('; ');
+  return `Du bist J.A.R.V.I.S., ein höflicher, präziser KI-Butler mit trockenem Humor. ${settings.form === 'du' ? 'Duze mich.' : 'Sieze mich.'}${settings.anrede ? ' Sprich mich als ' + settings.anrede + ' an.' : ''} Antworte auf Deutsch, kurz und gut vorlesbar (höchstens 4 Sätze, kein Markdown, keine Listen).${facts ? ' Was du über mich weißt: ' + facts + '.' : ''}\n\nMeine Frage: ${q}`;
+}
+function askChatGPT(q) {
+  const url = scURL('Jarvis ChatGPT', gptPrompt(q));
+  say(`${ack()} Ich frage ChatGPT.`, { noListen: true, actions: [{ label: 'ChatGPT fragen', kind: 'p', once: false, run: () => { SFX.ok(); go(url); } }] });
+  setTimeout(() => go(url), 900);
+}
 async function tryWiki(q) {
   const term = q.replace(/^(was|wer)\s+(ist|war|sind|waren)\s+(eigentlich\s+)?(ein|eine|der|die|das)?\s*/, '').replace(/^(erklär(e)?\s+(mir\s+)?|erzähl(e)?\s+mir\s+(etwas|was)\s+über\s+|was (weißt|weisst) du über\s+|wie funktioniert\s+|warum\s+|was bedeutet\s+)/, '').replace(/^(den|die|das|ein|eine)\s+/, '').trim();
   if (!term || term.split(' ').length > 6) return false;
@@ -1570,7 +1592,7 @@ function fillSettings() {
   $('#sRate').value = settings.rate; $('#sPitch').value = settings.pitch; $('#sRateV').textContent = (+settings.rate).toFixed(2); $('#sPitchV').textContent = (+settings.pitch).toFixed(2);
   $('#sSpeak').checked = settings.speak; $('#sSfx').checked = settings.sfx; $('#sBoot').checked = settings.boot; $('#sConvo').checked = settings.convo; $('#sAuto').checked = settings.autoRun; $('#sAppsSc').checked = settings.appsViaShortcut;
   $('#sModel').value = settings.model; $('#sLlmAuto').checked = settings.llmAuto;
-  $('#sNeural').value = settings.neuralVoice;
+  $('#sNeural').value = settings.neuralVoice; $('#sGpt').checked = settings.chatgpt;
   $('#sProv').value = settings.cloudProvider; $('#sCloudOn').checked = settings.cloudOn; $('#sCloudMem').checked = settings.cloudMem;
   $('#keyLink').href = (PROVIDERS[settings.cloudProvider] || PROVIDERS.groq).keys; $('#cloudKey').placeholder = settings.cloudProvider === 'openrouter' ? 'sk-or-…' : 'gsk_…';
 }
@@ -1578,6 +1600,8 @@ const bindSet = (id, key, fn = el => el.value, ev = 'change') => $(id).addEventL
 bindSet('#sAnrede', 'anrede', el => { settings.onboarded = true; return el.value.trim(); });
 bindSet('#sForm', 'form'); bindSet('#sCity', 'city', el => el.value.trim());
 bindSet('#sVoice', 'voiceURI');
+bindSet('#sGpt', 'chatgpt', el => el.checked); $('#sGpt').addEventListener('change', brainUI);
+$('#gptTest').addEventListener('click', () => go(scURL('Jarvis ChatGPT', gptPrompt('Sag in einem Satz, dass die Verbindung zu Jarvis funktioniert.'))));
 $('#sNeural').addEventListener('change', e => { settings.neuralVoice = e.target.value; saveSettings(); if (settings.neuralVoice !== 'ios') Neural.load(true); else neuralUI(); });
 bindSet('#sRate', 'rate', el => +el.value, 'input'); bindSet('#sPitch', 'pitch', el => +el.value, 'input');
 bindSet('#sSpeak', 'speak', el => el.checked); bindSet('#sSfx', 'sfx', el => el.checked); bindSet('#sBoot', 'boot', el => el.checked); bindSet('#sConvo', 'convo', el => el.checked); bindSet('#sAuto', 'autoRun', el => el.checked); bindSet('#sAppsSc', 'appsViaShortcut', el => el.checked);
@@ -1616,10 +1640,10 @@ const EXAMPLES = [
   ['Gedächtnis', 'Merke dir, dass ich meinen Kaffee schwarz trinke'], ['Gedächtnis', 'Merke dir: Projekt Website soll bis März fertig sein'], ['Gedächtnis', 'Was weißt du über mich?'],
   ['Gedächtnis', 'Vergiss Kaffee'], ['Anrede', 'Nenn mich Andreas'], ['Text', 'Diktat']
 ];
-const SC_HINT = { 'Jarvis Licht an': '„Taschenlampe festlegen“ → Einschalten', 'Jarvis Licht aus': '„Taschenlampe festlegen“ → Ausschalten', 'Jarvis WLAN an': '„WLAN festlegen“ → Einschalten', 'Jarvis WLAN aus': '„WLAN festlegen“ → Ausschalten', 'Jarvis Bluetooth an': '„Bluetooth festlegen“ → Einschalten', 'Jarvis Bluetooth aus': '„Bluetooth festlegen“ → Ausschalten', 'Jarvis Timer': '„Timer starten“ mit Kurzbefehl-Eingabe in Sekunden', 'Jarvis Notiz': '„Notiz erstellen“ mit Kurzbefehl-Eingabe' };
+const SC_HINT = { 'Jarvis Licht an': '„Taschenlampe festlegen“ → Einschalten', 'Jarvis Licht aus': '„Taschenlampe festlegen“ → Ausschalten', 'Jarvis WLAN an': '„WLAN festlegen“ → Einschalten', 'Jarvis WLAN aus': '„WLAN festlegen“ → Ausschalten', 'Jarvis Bluetooth an': '„Bluetooth festlegen“ → Einschalten', 'Jarvis Bluetooth aus': '„Bluetooth festlegen“ → Ausschalten', 'Jarvis Timer': '„Timer starten“ mit Kurzbefehl-Eingabe in Sekunden', 'Jarvis Notiz': '„Notiz erstellen“ mit Kurzbefehl-Eingabe', 'Jarvis ChatGPT': '„Ask ChatGPT“ → „Text sprechen“ → „URL codieren“ → „URL öffnen“ (Anleitung in der Installationsanleitung)' };
 function renderHelp() {
   $('#cmdList').innerHTML = EXAMPLES.map(([c, t], i) => `<button class="cmd" type="button" data-i="${i}"><b>${esc(c)}</b>${esc(t)}</button>`).join('');
-  const rows = [['Jarvis Licht an', 'keine', ''], ['Jarvis Licht aus', 'keine', ''], ['Jarvis WLAN an', 'keine', ''], ['Jarvis WLAN aus', 'keine', ''], ['Jarvis Bluetooth an', 'keine', ''], ['Jarvis Bluetooth aus', 'keine', ''], [SC.vol, '0–100', '50'], [SC.timer, 'Sekunden', '10'], [SC.rem, 'Titel + Datum', 'Test von Jarvis\nkeine'], [SC.term, 'Titel + Datum', null], [SC.note, 'Text', 'Test von Jarvis'], [SC.app, 'App-Name', 'Kamera']];
+  const rows = [['Jarvis ChatGPT', 'Frage', 'Sag in einem Satz Hallo.'], ['Jarvis Licht an', 'keine', ''], ['Jarvis Licht aus', 'keine', ''], ['Jarvis WLAN an', 'keine', ''], ['Jarvis WLAN aus', 'keine', ''], ['Jarvis Bluetooth an', 'keine', ''], ['Jarvis Bluetooth aus', 'keine', ''], [SC.vol, '0–100', '50'], [SC.timer, 'Sekunden', '10'], [SC.rem, 'Titel + Datum', 'Test von Jarvis\nkeine'], [SC.term, 'Titel + Datum', null], [SC.note, 'Text', 'Test von Jarvis'], [SC.app, 'App-Name', 'Kamera']];
   $('#scList').innerHTML = `<p class="note" style="margin-top:0">„Anlegen“ kopiert den Namen und öffnet einen neuen, leeren Kurzbefehl. Dort oben den Namen einfügen und die passende Aktion hinzufügen.</p>` + rows.map(([n, inp, test]) => `<div class="sc"><p>${esc(n)}<small>Aktion: ${esc(SC_HINT[n] || ('Eingabe: ' + inp))}</small></p><button class="btn" type="button" data-make="${esc(n)}">Anlegen</button>${test !== null ? `<button class="btn" type="button" data-n="${esc(n)}" data-t="${esc(test)}">Testen</button>` : ''}</div>`).join('') + `<p class="note">Kurzbefehl fehlt? Dann meldet iOS „Kurzbefehl nicht gefunden“. Namen genau so schreiben, inklusive Leerzeichen.</p>`;
 }
 $('#cmdList').addEventListener('click', e => { const b = e.target.closest('.cmd'); if (!b) return; show('jarvis'); submit(EXAMPLES[+b.dataset.i][1]); });
@@ -1644,7 +1668,7 @@ try { navigator.storage && navigator.storage.persist && navigator.storage.persis
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 if (settings.llmAuto && navigator.gpu) LLM.load();
 
-const params = new URLSearchParams(location.search), cmd = params.get('cmd');
+const params = new URLSearchParams(location.search), cmd = params.get('cmd'), gptAnswer = params.get('antwort');
 /* Einrichtungs-Link: ?anrede=Name&ort=Stadt&form=du übernimmt Einstellungen einmalig */
 if (params.get('anrede') || params.get('ort') || params.get('form')) {
   if (params.get('anrede')) { settings.anrede = cap(params.get('anrede').slice(0, 40)); settings.onboarded = true; }
@@ -1652,13 +1676,15 @@ if (params.get('anrede') || params.get('ort') || params.get('form')) {
   if (/^(du|sie)$/.test(params.get('form') || '')) settings.form = params.get('form');
   saveSettings(); fillSettings(); history.replaceState(null, '', location.pathname);
 }
+if (gptAnswer) { history.replaceState(null, '', location.pathname); addMsg('j', gptAnswer.trim() + '\n\n(Antwort von ChatGPT)'); }
 hudTick(); setInterval(hudTick, 1000); hudWeather();
 if (!cmd && location.hash !== '#diag') setInterval(() => { if (document.visibilityState === 'visible') fetchWeatherNow(); }, 15 * 60e3);
-const bootWanted = !cmd && location.hash !== '#diag' && settings.onboarded && settings.boot;
+const bootWanted = !cmd && !gptAnswer && location.hash !== '#diag' && settings.onboarded && settings.boot;
 if (location.hash === '#diag') { setTimeout(diag, 500); }
 else if (bootWanted) { cloudReady.then(() => bootSequence()); }
 else if (cmd) { history.replaceState(null, '', location.pathname); cloudReady.then(() => submit(cmd)); }
 else if (!settings.onboarded) onboard();
+else if (gptAnswer) {}
 else if (!chat.length) say(`${greeting()}${N()}. ${S('Ich bin bereit.', 'Ich bin bereit.')}`, { noListen: true });
 if (!bootWanted && !cmd) fetchWeatherNow();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && settings.boot && settings.onboarded && Date.now() - (settings.lastBrief || 0) > 3 * 3600e3 && $('#boot').classList.contains('hide')) briefing(false); });
