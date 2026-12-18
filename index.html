@@ -1091,7 +1091,12 @@ async function handle(raw, opts = {}) {
   }
   if (!opts.fromAI && Cloud.available() && !settings.chatgpt) {
     try { return await aiRoute(text); }
-    catch (e) { addMsg('j', 'Die freie KI antwortet gerade nicht, ich nutze meine Grundfunktionen.' + (Cloud.lastErrors && Cloud.lastErrors.length ? '\n\nDetails: ' + Cloud.lastErrors.join(' | ') : ''), { noSave: true }); }
+    catch (e) {
+      if (!Cloud.key) {
+        return say(`Für freie Fragen ist das kostenlose Kontingent ohne Anmeldung heute aufgebraucht. Mit einem kostenlosen Groq-Schlüssel antworte ich ${S('Ihnen', 'dir')} jederzeit direkt hier, ohne Jarvis zu verlassen. Das dauert etwa zwei Minuten.`, { actions: [{ label: 'Groq-Schlüssel einrichten', kind: 'p', run: () => { show('settings'); setTimeout(() => $('#cloudCard').scrollIntoView({ behavior: 'smooth' }), 50); } }] });
+      }
+      addMsg('j', 'Die Cloud-KI antwortet gerade nicht (' + e.message + '). Ich nutze meine Grundfunktionen.', { noSave: true });
+    }
   }
 
   /* --- Erste Begegnung --- */
