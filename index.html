@@ -898,6 +898,10 @@ async function handle(raw, opts = {}) {
   /* --- Smalltalk --- */
   if (/^(hallo|hi|hey|servus|moin|guten (morgen|tag|abend))\b/.test(q) && q.split(' ').length <= 4) return say(`${greeting()}${N()}. ${S('Womit kann ich Ihnen helfen?', 'Was kann ich für dich tun?')}`);
   if (/^(danke|vielen dank|dankeschön|super danke|perfekt danke)/.test(q)) return say(S(`Sehr gern${N()}.`, `Gern geschehen${N()}.`));
+  if (/(hörst du mich|kannst du mich hören|verstehst du mich|bist du (da|wach|online|bereit)|funktionierst du|jarvis bist du da|test,? test|^test$)/.test(q)) return say(`Laut und deutlich${N()}. Ich bin bereit.`);
+  if (/^(was machst du|was tust du|alles klar( bei dir)?|na)$/.test(q)) return say(S('Ich halte die Systeme warm und warte auf Ihre Anweisungen.', 'Ich halte die Systeme warm und warte auf deine Anweisungen.'));
+  if (/^(gute nacht|schlaf gut|bis später|tschüss|ciao|bis morgen)/.test(q)) return say(`${/nacht|schlaf/.test(q) ? 'Gute Nacht' : 'Bis später'}${N()}. Ich bin da, wenn ${S('Sie mich brauchen', 'du mich brauchst')}.`);
+  if (/^(gut|super|toll|cool|nice|perfekt|sehr gut|klasse)( gemacht)?$/.test(q)) return say(S('Danke, das höre ich gern.', 'Danke, das höre ich gern.'));
   if (/wie geht('?s| es) (dir|ihnen)/.test(q)) return say(S('Alle Systeme laufen einwandfrei. Und bei Ihnen?', 'Alle Systeme laufen einwandfrei. Und bei dir?'));
   if (/wer bist du|was bist du|stell dich vor/.test(q)) return say(`Ich bin J.A.R.V.I.S., ${S('Ihr', 'dein')} persönlicher Assistent. Ich laufe vollständig auf diesem iPhone, merke mir, was ${S('Sie mir sagen', 'du mir sagst')}, und steuere über Kurzbefehle Licht, Timer, Erinnerungen, Notizen, Termine und Apps.`);
   if (/witz/.test(q)) return say(settings.form === 'du' ? JOKES[Math.floor(Math.random() * JOKES.length)].replace('Ihnen', 'dir') : JOKES[Math.floor(Math.random() * JOKES.length)]);
@@ -1104,6 +1108,7 @@ async function handle(raw, opts = {}) {
   if (/(plan|planen|hilf mir|soll ich|entscheid|vor- und nachteile|pro und contra|ideen? für|schreib mir|formulier)/.test(q)) {
     return say(`Für Planung, Entscheidungen und freie Texte brauche ich die Cloud-KI. ${S('Sie können sie', 'Du kannst sie')} kostenlos unter Einstellungen einrichten.`, { actions: [{ label: 'Zu den Einstellungen', run: () => show('settings') }] });
   }
+  if (!Cloud.key) return say(`Diesen Satz kenne ich noch nicht. Ohne Cloud-KI verstehe ich nur feste Befehle wie „Taschenlampe an“ oder „Wetter morgen“. ${S('Richten Sie', 'Richte')} in den Einstellungen die kostenlose Cloud-KI ein, dann verstehe ich alles.`, { actions: [{ label: 'Cloud-KI einrichten', kind: 'p', run: () => { show('settings'); setTimeout(() => $('#cloudCard').scrollIntoView({ behavior: 'smooth' }), 50); } }, { label: 'Beispiele ansehen', run: () => show('help') }] });
   return say(`Das habe ich nicht verstanden. ${S('Sagen Sie', 'Sag')} zum Beispiel „Taschenlampe an“, „Wetter morgen“ oder „Merke dir …“. Damit ich alles verstehe, ${S('richten Sie', 'richte')} in den Einstellungen die kostenlose Cloud-KI ein.`, { actions: [{ label: 'Beispiele ansehen', run: () => show('help') }] });
 }
 
