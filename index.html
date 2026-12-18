@@ -180,7 +180,16 @@ textarea.in{min-height:80px;resize:vertical}
   </div>
   <div class="card">
     <h3>Stimme</h3>
-    <label class="field"><span>Stimme</span><select id="sVoice" class="in"></select></label>
+    <label class="field"><span>Sprachausgabe</span><select id="sNeural" class="in">
+      <option value="de_DE-thorsten-medium">Thorsten · natürlich, männlich (einmalig ca. 60 MB, empfohlen)</option>
+      <option value="de_DE-thorsten-high">Thorsten Studio · beste Qualität (ca. 110 MB, neuere iPhones)</option>
+      <option value="de_DE-thorsten_emotional-medium">Thorsten lebhaft · männlich (ca. 75 MB)</option>
+      <option value="de_DE-kerstin-low">Kerstin · weiblich (ca. 20 MB)</option>
+      <option value="ios">iPhone-Stimme · sofort, ohne Download</option>
+    </select></label>
+    <div class="bar" aria-hidden="true"><i id="nBar"></i></div>
+    <p class="note" id="nMsg">Die natürliche Stimme (Open Source, Piper) wird einmal geladen und läuft dann offline auf dem iPhone.</p>
+    <label class="field"><span>iPhone-Stimme (Ersatz, falls die natürliche Stimme nicht geladen ist)</span><select id="sVoice" class="in"></select></label>
     <div class="row">
       <label class="field"><span>Tempo <b id="sRateV"></b></span><input id="sRate" type="range" min="0.7" max="1.4" step="0.05" style="width:100%"></label>
       <label class="field"><span>Tonhöhe <b id="sPitchV"></b></span><input id="sPitch" type="range" min="0.6" max="1.4" step="0.05" style="width:100%"></label>
@@ -327,7 +336,7 @@ const store = {
 };
 const K = { mem: 'jarvis.v1.memory', set: 'jarvis.v1.settings', chat: 'jarvis.v1.chat', key: 'jarvis.v1.cloudkey' };
 const DEF = { anrede: '', form: 'sie', city: '', voiceURI: '', rate: 1, pitch: 1, speak: true, convo: false, autoRun: true,
-  appsViaShortcut: false, sfx: true, boot: true, lastBrief: 0, cloudOn: true, cloudProvider: 'groq', llm7Models: [], cloudMem: true, cloudModels: [], model: 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC', llmAuto: false, onboarded: false };
+  appsViaShortcut: false, sfx: true, boot: true, neuralVoice: 'de_DE-thorsten-medium', lastBrief: 0, cloudOn: true, cloudProvider: 'groq', llm7Models: [], cloudMem: true, cloudModels: [], model: 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC', llmAuto: false, onboarded: false };
 let settings = Object.assign({}, DEF, store.get(K.set, {}));
 let memory = store.get(K.mem, []);
 let chat = store.get(K.chat, []);
@@ -589,15 +598,79 @@ function pickVoice() {
     || voices.find(v => v.lang === 'de-DE') || voices[0] || null;
 }
 const forSpeech = t => t.replace(/https?:\/\/\S+/g, '').replace(/[*_#>`]/g, '').replace(/°C/g, ' Grad').replace(/\bz\.\s?B\./g, 'zum Beispiel').replace(/\s+/g, ' ').trim();
+/* Natürliche Stimme: Piper (Open Source, MIT), läuft per WebAssembly auf dem Gerät */
+const PIPER = 'https://cdn.jsdelivr.net/npm/@mintplex-labs/piper-tts-web@1.0.5/+esm';
+const Neural = {
+  status: 'off', voice: null, session: null, lib: null, err: '', analyser: null,
+  async load(force) {
+    if (settings.neuralVoice === 'ios') { neuralUI(); return; }
+    if (this.status === 'loading') return;
+    if (this.status === 'ready' && this.voice === settings.neuralVoice && !force) return;
+    this.status = 'loading'; neuralUI('Lade Stimme …');
+    try {
+      this.lib = this.lib || await import(PIPER);
+      if (this.lib.TtsSession) this.lib.TtsSession._instance = null;
+      const id = settings.neuralVoice;
+      this.session = await this.lib.TtsSession.create({ voiceId: id, progress: p => { if (p && p.total) neuralUI(p); } });
+      this.voice = id; this.status = 'ready';
+    } catch (e) { this.status = 'error'; this.err = e.message || String(e); }
+    neuralUI();
+  },
+  ready() { return settings.neuralVoice !== 'ios' && this.status === 'ready' && this.voice === settings.neuralVoice; },
+  async synth(text) {
+    const blob = await this.session.predict(text);
+    SFX.init();
+    return await SFX.ctx.decodeAudioData(await blob.arrayBuffer());
+  }
+};
+function neuralUI(p) {
+  const el = $('#nMsg'); if (!el) return;
+  if (typeof p === 'object' && p) { const pct = Math.round(p.loaded / p.total * 100); $('#nBar').style.width = pct + '%'; el.textContent = `Lade natürliche Stimme … ${pct} % (${Math.round(p.loaded / 1e6)} von ${Math.round(p.total / 1e6)} MB, nur beim ersten Mal)`; return; }
+  if (typeof p === 'string') { el.textContent = p; return; }
+  if (settings.neuralVoice === 'ios') { $('#nBar').style.width = '0'; el.textContent = 'Jarvis nutzt die eingebaute iPhone-Stimme.'; }
+  else if (Neural.status === 'ready') { $('#nBar').style.width = '100%'; el.textContent = 'Natürliche Stimme bereit. Läuft offline auf diesem iPhone.'; }
+  else if (Neural.status === 'error') el.textContent = 'Natürliche Stimme konnte nicht geladen werden (' + Neural.err + '). Jarvis nutzt solange die iPhone-Stimme.';
+  const v = pickVoice(); if ($('#ttsState')) $('#ttsState').textContent = Neural.ready() ? 'Thorsten (natürlich)'.replace('Thorsten', settings.neuralVoice.includes('kerstin') ? 'Kerstin' : 'Thorsten') : (v ? v.name.replace(/\s*\(.*\)/, '') : 'Standard');
+}
+let nq = [], curSrc = null, speakGen = 0;
+function runDone() { const cb = speakDone; speakDone = []; cb.forEach(f => f()); }
+function nPrefetch() { for (let i = 0; i < Math.min(2, nq.length); i++) if (!nq[i].p) nq[i].p = Neural.synth(nq[i].t).catch(() => null); }
+async function nPlayNext(gen) {
+  if (gen !== speakGen) return;
+  const item = nq.shift();
+  if (!item) { speakingNow = false; setState('idle'); runDone(); return; }
+  speakingNow = true; setState('speak'); nPrefetch();
+  const buf = await item.p;
+  if (gen !== speakGen) return;
+  if (!buf) { // Notfall: diesen Satz mit der iPhone-Stimme
+    if (!TTS) return nPlayNext(gen);
+    const u = new SpeechSynthesisUtterance(item.t); u.lang = 'de-DE'; const v = pickVoice(); if (v) u.voice = v;
+    u.onend = u.onerror = () => nPlayNext(gen); speechSynthesis.speak(u); return;
+  }
+  const c = SFX.ctx;
+  if (!Neural.analyser) { Neural.analyser = c.createAnalyser(); Neural.analyser.fftSize = 512; Neural.analyser.connect(c.destination); }
+  const src = c.createBufferSource(); src.buffer = buf; src.playbackRate.value = Math.max(0.8, Math.min(1.25, settings.rate));
+  src.connect(Neural.analyser); curSrc = src;
+  src.onended = () => { if (curSrc === src) curSrc = null; nPlayNext(gen); };
+  src.start();
+}
 function speak(text, done) {
-  if (!TTS || !settings.speak || !text) { done && done(); return; }
-  const parts = (forSpeech(text).match(/[^.!?]+[.!?]*/g) || [text]).reduce((a, s) => { if (a.length && (a[a.length - 1] + s).length < 180) a[a.length - 1] += s; else a.push(s); return a; }, []);
-  speakQueue.push(...parts); if (done) speakDone.push(done);
+  if (!settings.speak || !text) { done && done(); return; }
+  const parts = (forSpeech(text).match(/[^.!?]+[.!?]*/g) || [text]).map(x => x.trim()).filter(Boolean).reduce((a, s) => { if (a.length && (a[a.length - 1] + ' ' + s).length < 160) a[a.length - 1] += ' ' + s; else a.push(s); return a; }, []);
+  if (done) speakDone.push(done);
+  SFX.init();
+  if (Neural.ready() && SFX.ctx && SFX.ctx.state === 'running') {
+    parts.forEach(t => nq.push({ t, p: null })); nPrefetch();
+    if (!speakingNow) nPlayNext(speakGen);
+    return;
+  }
+  if (!TTS) { runDone(); return; }
+  speakQueue.push(...parts);
   if (!speakingNow) speakNext();
 }
 function speakNext() {
   const p = speakQueue.shift();
-  if (!p) { speakingNow = false; setState('idle'); const cb = speakDone; speakDone = []; cb.forEach(f => f()); return; }
+  if (!p) { speakingNow = false; setState('idle'); runDone(); return; }
   speakingNow = true;
   const u = new SpeechSynthesisUtterance(p.trim());
   u.lang = 'de-DE'; const v = pickVoice(); if (v) u.voice = v;
@@ -605,10 +678,14 @@ function speakNext() {
   u.onstart = () => { setState('speak'); core.kick(.8); };
   u.onboundary = () => core.kick(.55);
   u.onend = speakNext;
-  u.onerror = () => { speakQueue = []; speakingNow = false; setState('idle'); const cb = speakDone; speakDone = []; cb.forEach(f => f()); };
+  u.onerror = () => { speakQueue = []; speakingNow = false; setState('idle'); runDone(); };
   speechSynthesis.speak(u);
 }
-function stopSpeaking() { if (TTS) { speakQueue = []; speakDone = []; speakingNow = false; speechSynthesis.cancel(); } if (state.s === 'speak') setState('idle'); }
+function stopSpeaking() {
+  speakGen++; nq = []; if (curSrc) { try { curSrc.onended = null; curSrc.stop(); } catch (e) {} curSrc = null; }
+  speakQueue = []; speakDone = []; speakingNow = false; if (TTS) speechSynthesis.cancel();
+  if (state.s === 'speak') setState('idle');
+}
 
 /* =====================================================================
    5b. Systemtöne (selbst erzeugt, keine Dateien)
@@ -1321,7 +1398,7 @@ async function bootSequence() {
   const wP = fetchWeatherNow();
   const v = TTS ? pickVoice() : null;
   const lines = [
-    ['Sprachausgabe', TTS ? (v ? v.name.replace(/\s*\(.*\)/, '') : 'bereit') : 'fehlt'],
+    ['Sprachausgabe', Neural.ready() ? 'natürlich' : Neural.status === 'loading' ? 'lädt …' : TTS ? (v ? v.name.replace(/\s*\(.*\)/, '') : 'bereit') : 'fehlt'],
     ['Spracherkennung', SR ? 'bereit' : 'Tastatur'],
     ['Gedächtnis', memory.length + ' Einträge'],
     ['Netzwerk', navigator.onLine ? 'online' : 'offline'],
@@ -1330,6 +1407,7 @@ async function bootSequence() {
   ];
   for (const [k, val] of lines) { await sleep(230); SFX.line(); const li = document.createElement('li'); li.innerHTML = esc(k) + ' <b>' + esc(val) + '</b>'; $('#bootLog').appendChild(li); }
   await Promise.race([wP, sleep(1200)]);
+  if (Neural.status === 'loading') { const li = document.createElement('li'); li.innerHTML = 'Natürliche Stimme <b>lädt …</b>'; $('#bootLog').appendChild(li); await Promise.race([new Promise(r => { const t = setInterval(() => { if (Neural.status !== 'loading') { clearInterval(t); r(); } }, 300); }), sleep(8000)]); }
   await sleep(350); b.classList.add('out'); setTimeout(() => b.classList.add('hide'), 650);
   briefing(false);
 }
@@ -1356,6 +1434,7 @@ const core = { state: 'idle', amp: 0, kick(v) { this.amp = Math.min(1, this.amp 
     const speed = reduce ? .15 : s === 'think' ? 3 : s === 'listen' ? 1.4 : s === 'speak' ? 1.2 : .5;
     rot += .006 * speed; rot2 -= .004 * speed; think += s === 'think' ? .08 : 0;
     if (s === 'listen' && Math.random() < .15) core.kick(.12);
+    if (s === 'speak' && Neural.analyser && curSrc) { const a = new Uint8Array(Neural.analyser.fftSize); Neural.analyser.getByteTimeDomainData(a); let m = 0; for (let i = 0; i < a.length; i += 4) m = Math.max(m, Math.abs(a[i] - 128)); core.amp = Math.max(core.amp, Math.min(1, m / 50)); }
     core.amp *= .93; vis += (core.amp - vis) * .25;
     const cx = W / 2, cy = H / 2 - 8, R = Math.min(W, H) * .36;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
@@ -1490,6 +1569,7 @@ function fillSettings() {
   $('#sRate').value = settings.rate; $('#sPitch').value = settings.pitch; $('#sRateV').textContent = (+settings.rate).toFixed(2); $('#sPitchV').textContent = (+settings.pitch).toFixed(2);
   $('#sSpeak').checked = settings.speak; $('#sSfx').checked = settings.sfx; $('#sBoot').checked = settings.boot; $('#sConvo').checked = settings.convo; $('#sAuto').checked = settings.autoRun; $('#sAppsSc').checked = settings.appsViaShortcut;
   $('#sModel').value = settings.model; $('#sLlmAuto').checked = settings.llmAuto;
+  $('#sNeural').value = settings.neuralVoice;
   $('#sProv').value = settings.cloudProvider; $('#sCloudOn').checked = settings.cloudOn; $('#sCloudMem').checked = settings.cloudMem;
   $('#keyLink').href = (PROVIDERS[settings.cloudProvider] || PROVIDERS.groq).keys; $('#cloudKey').placeholder = settings.cloudProvider === 'openrouter' ? 'sk-or-…' : 'gsk_…';
 }
@@ -1497,6 +1577,7 @@ const bindSet = (id, key, fn = el => el.value, ev = 'change') => $(id).addEventL
 bindSet('#sAnrede', 'anrede', el => { settings.onboarded = true; return el.value.trim(); });
 bindSet('#sForm', 'form'); bindSet('#sCity', 'city', el => el.value.trim());
 bindSet('#sVoice', 'voiceURI');
+$('#sNeural').addEventListener('change', e => { settings.neuralVoice = e.target.value; saveSettings(); if (settings.neuralVoice !== 'ios') Neural.load(true); else neuralUI(); });
 bindSet('#sRate', 'rate', el => +el.value, 'input'); bindSet('#sPitch', 'pitch', el => +el.value, 'input');
 bindSet('#sSpeak', 'speak', el => el.checked); bindSet('#sSfx', 'sfx', el => el.checked); bindSet('#sBoot', 'boot', el => el.checked); bindSet('#sConvo', 'convo', el => el.checked); bindSet('#sAuto', 'autoRun', el => el.checked); bindSet('#sAppsSc', 'appsViaShortcut', el => el.checked);
 bindSet('#sModel', 'model');
@@ -1517,7 +1598,7 @@ $('#cloudSave').addEventListener('click', async () => {
   $('#cloudSave').disabled = false;
 });
 $('#cloudDel').addEventListener('click', async () => { if (await modal('Schlüssel löschen?', 'Jarvis nutzt dann nur noch Grundfunktionen und ggf. das lokale Modell.', 'Löschen')) { Vault.clear(); Cloud.key = null; Cloud.status = 'off'; cloudUI(); } }); bindSet('#sLlmAuto', 'llmAuto', el => el.checked);
-$('#sTest').addEventListener('click', () => { const s = settings.speak; settings.speak = true; speak(`${greeting()}${N()}. So klinge ich mit diesen Einstellungen.`); settings.speak = s; });
+$('#sTest').addEventListener('click', () => { SFX.init(); stopSpeaking(); const s = settings.speak; settings.speak = true; speak(`${greeting()}${N()}. So klinge ich mit diesen Einstellungen. Alle Systeme sind bereit.`); settings.speak = s; });
 $('#llmLoad').addEventListener('click', () => LLM.load());
 $('#llmDel').addEventListener('click', async () => { if (await modal('Modell-Download löschen?', 'Gibt Speicherplatz frei. Sie können das Modell später erneut laden.', 'Löschen')) LLM.remove(); });
 $('#chatClear').addEventListener('click', async () => { if (await modal('Chatverlauf löschen?', 'Das Gedächtnis bleibt erhalten.', 'Löschen')) { chat = []; store.set(K.chat, chat); $('#chat').innerHTML = ''; } });
@@ -1534,13 +1615,14 @@ const EXAMPLES = [
   ['Gedächtnis', 'Merke dir, dass ich meinen Kaffee schwarz trinke'], ['Gedächtnis', 'Merke dir: Projekt Website soll bis März fertig sein'], ['Gedächtnis', 'Was weißt du über mich?'],
   ['Gedächtnis', 'Vergiss Kaffee'], ['Anrede', 'Nenn mich Andreas'], ['Text', 'Diktat']
 ];
+const SC_HINT = { 'Jarvis Licht an': '„Taschenlampe festlegen“ → Einschalten', 'Jarvis Licht aus': '„Taschenlampe festlegen“ → Ausschalten', 'Jarvis WLAN an': '„WLAN festlegen“ → Einschalten', 'Jarvis WLAN aus': '„WLAN festlegen“ → Ausschalten', 'Jarvis Bluetooth an': '„Bluetooth festlegen“ → Einschalten', 'Jarvis Bluetooth aus': '„Bluetooth festlegen“ → Ausschalten', 'Jarvis Timer': '„Timer starten“ mit Kurzbefehl-Eingabe in Sekunden', 'Jarvis Notiz': '„Notiz erstellen“ mit Kurzbefehl-Eingabe' };
 function renderHelp() {
   $('#cmdList').innerHTML = EXAMPLES.map(([c, t], i) => `<button class="cmd" type="button" data-i="${i}"><b>${esc(c)}</b>${esc(t)}</button>`).join('');
   const rows = [['Jarvis Licht an', 'keine', ''], ['Jarvis Licht aus', 'keine', ''], ['Jarvis WLAN an', 'keine', ''], ['Jarvis WLAN aus', 'keine', ''], ['Jarvis Bluetooth an', 'keine', ''], ['Jarvis Bluetooth aus', 'keine', ''], [SC.vol, '0–100', '50'], [SC.timer, 'Sekunden', '10'], [SC.rem, 'Titel + Datum', 'Test von Jarvis\nkeine'], [SC.term, 'Titel + Datum', null], [SC.note, 'Text', 'Test von Jarvis'], [SC.app, 'App-Name', 'Kamera']];
-  $('#scList').innerHTML = rows.map(([n, inp, test]) => `<div class="sc"><p>${esc(n)}<small>Eingabe: ${esc(inp)}</small></p>${test !== null ? `<button class="btn" type="button" data-n="${esc(n)}" data-t="${esc(test)}">Testen</button>` : ''}</div>`).join('') + `<p class="note">Kurzbefehl fehlt? Dann meldet iOS „Kurzbefehl nicht gefunden“. Namen genau so schreiben, inklusive Leerzeichen.</p>`;
+  $('#scList').innerHTML = `<p class="note" style="margin-top:0">„Anlegen“ kopiert den Namen und öffnet einen neuen, leeren Kurzbefehl. Dort oben den Namen einfügen und die passende Aktion hinzufügen.</p>` + rows.map(([n, inp, test]) => `<div class="sc"><p>${esc(n)}<small>Aktion: ${esc(SC_HINT[n] || ('Eingabe: ' + inp))}</small></p><button class="btn" type="button" data-make="${esc(n)}">Anlegen</button>${test !== null ? `<button class="btn" type="button" data-n="${esc(n)}" data-t="${esc(test)}">Testen</button>` : ''}</div>`).join('') + `<p class="note">Kurzbefehl fehlt? Dann meldet iOS „Kurzbefehl nicht gefunden“. Namen genau so schreiben, inklusive Leerzeichen.</p>`;
 }
 $('#cmdList').addEventListener('click', e => { const b = e.target.closest('.cmd'); if (!b) return; show('jarvis'); submit(EXAMPLES[+b.dataset.i][1]); });
-$('#scList').addEventListener('click', e => { const b = e.target.closest('button[data-n]'); if (b) go(scURL(b.dataset.n, b.dataset.t || undefined)); });
+$('#scList').addEventListener('click', e => { const mk = e.target.closest('button[data-make]'); if (mk) { const n = mk.dataset.make; (navigator.clipboard ? navigator.clipboard.writeText(n) : Promise.reject()).catch(() => {}).finally(() => go('shortcuts://create-shortcut')); return; } const b = e.target.closest('button[data-n]'); if (b) go(scURL(b.dataset.n, b.dataset.t || undefined)); });
 document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => show(b.dataset.v)));
 
 /* =====================================================================
@@ -1555,6 +1637,7 @@ const net = () => { $('#netState').textContent = navigator.onLine ? 'online' : '
 addEventListener('online', net); addEventListener('offline', net); net();
 fillSettings(); renderMemory(); renderHelp(); llmUI();
 const cloudReady = Cloud.init();
+neuralUI(); if (settings.neuralVoice !== 'ios' && navigator.onLine && location.hash !== '#diag') Neural.load();
 chat.slice(-30).forEach(m => addMsg(m.r, m.t, { noSave: true }));
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -1589,6 +1672,7 @@ async function diag() {
   await step('LLM7 ohne Schlüssel', async () => { const j = await Cloud.req('/chat/completions', { model: 'gpt-oss:20b', messages: msgs, max_tokens: 50 }, 'https://api.llm7.io/v1', null); return JSON.stringify(j.choices && j.choices[0] && j.choices[0].message); });
   await step('Pollinations POST', async () => { const j = await Cloud.req('/openai', { messages: msgs }, 'https://text.pollinations.ai', null); return JSON.stringify(j.choices && j.choices[0] && j.choices[0].message); });
   await step('Pollinations GET', async () => { const r = await fetch('https://text.pollinations.ai/' + encodeURIComponent('Antworte nur mit dem Wort: Bereit')); return r.status + ' ' + (await r.text()); });
+  await step('Natürliche Stimme', async () => { await Neural.load(); if (!Neural.ready()) throw new Error(Neural.err || Neural.status); const blob = await Neural.session.predict('Guten Abend. Alle Systeme sind bereit.'); return 'WAV ' + Math.round(blob.size / 1024) + ' KB'; });
   await step('Wikipedia', async () => { const r = await wiki('Mount Everest'); return r && r.text; });
   await step('Wetter', async () => { const r = await weather('Kirchhain', 0); return r.place; });
 }
