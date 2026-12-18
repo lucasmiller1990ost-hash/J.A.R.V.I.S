@@ -1094,15 +1094,15 @@ async function handle(raw, opts = {}) {
   /* --- Taschenlampe, WLAN, Bluetooth, Lautstärke --- */
   if (/taschenlampe|\blicht\b|lampe/.test(q) && !/licht(geschwindigkeit|jahr)/.test(q)) {
     const on = !/\b(aus|ausschalten|ausmachen|abschalten|off)\b/.test(q);
-    return offer(on ? `${ack()} Taschenlampe an.` : `${ack()} Taschenlampe aus.`, { url: scURL(SC.licht, on ? 'an' : 'aus'), label: on ? 'Licht an' : 'Licht aus' });
+    return offer(on ? `${ack()} Taschenlampe an.` : `${ack()} Taschenlampe aus.`, { url: scURL(on ? 'Jarvis Licht an' : 'Jarvis Licht aus'), label: on ? 'Licht an' : 'Licht aus' });
   }
   if (/\b(wlan|wifi|wi-fi|w-lan)\b/.test(q) && /\b(an|ein|aus|einschalten|ausschalten|aktivieren|deaktivieren|anmachen|ausmachen)\b/.test(q)) {
     const off = /\b(aus|ausschalten|deaktivieren|ausmachen)\b/.test(q);
-    return offer(off ? 'WLAN ausschalten?' : 'WLAN wird eingeschaltet.', { url: scURL(SC.wlan, off ? 'aus' : 'an'), label: off ? 'WLAN aus' : 'WLAN an', critical: off });
+    return offer(off ? 'WLAN ausschalten?' : 'WLAN wird eingeschaltet.', { url: scURL(off ? 'Jarvis WLAN aus' : 'Jarvis WLAN an'), label: off ? 'WLAN aus' : 'WLAN an', critical: off });
   }
   if (/bluetooth/.test(q) && /\b(an|ein|aus|einschalten|ausschalten|aktivieren|deaktivieren|anmachen|ausmachen)\b/.test(q)) {
     const off = /\b(aus|ausschalten|deaktivieren|ausmachen)\b/.test(q);
-    return offer(off ? 'Bluetooth ausschalten?' : 'Bluetooth wird eingeschaltet.', { url: scURL(SC.bt, off ? 'aus' : 'an'), label: off ? 'Bluetooth aus' : 'Bluetooth an', critical: off });
+    return offer(off ? 'Bluetooth ausschalten?' : 'Bluetooth wird eingeschaltet.', { url: scURL(off ? 'Jarvis Bluetooth aus' : 'Jarvis Bluetooth an'), label: off ? 'Bluetooth aus' : 'Bluetooth an', critical: off });
   }
   if (/lautstärke|lauter|leiser|stumm/.test(q)) {
     const setVol = v => offer(`Lautstärke auf ${v} Prozent.`, { url: scURL(SC.vol, String(v)), label: `Lautstärke ${v} %` });
@@ -1536,11 +1536,11 @@ const EXAMPLES = [
 ];
 function renderHelp() {
   $('#cmdList').innerHTML = EXAMPLES.map(([c, t], i) => `<button class="cmd" type="button" data-i="${i}"><b>${esc(c)}</b>${esc(t)}</button>`).join('');
-  const rows = [[SC.licht, 'an / aus', 'an'], [SC.wlan, 'an / aus', 'an'], [SC.bt, 'an / aus', 'an'], [SC.vol, '0–100', '50'], [SC.timer, 'Sekunden', '10'], [SC.rem, 'Titel + Datum', 'Test von Jarvis\nkeine'], [SC.term, 'Titel + Datum', null], [SC.note, 'Text', 'Test von Jarvis'], [SC.app, 'App-Name', 'Kamera']];
+  const rows = [['Jarvis Licht an', 'keine', ''], ['Jarvis Licht aus', 'keine', ''], ['Jarvis WLAN an', 'keine', ''], ['Jarvis WLAN aus', 'keine', ''], ['Jarvis Bluetooth an', 'keine', ''], ['Jarvis Bluetooth aus', 'keine', ''], [SC.vol, '0–100', '50'], [SC.timer, 'Sekunden', '10'], [SC.rem, 'Titel + Datum', 'Test von Jarvis\nkeine'], [SC.term, 'Titel + Datum', null], [SC.note, 'Text', 'Test von Jarvis'], [SC.app, 'App-Name', 'Kamera']];
   $('#scList').innerHTML = rows.map(([n, inp, test]) => `<div class="sc"><p>${esc(n)}<small>Eingabe: ${esc(inp)}</small></p>${test !== null ? `<button class="btn" type="button" data-n="${esc(n)}" data-t="${esc(test)}">Testen</button>` : ''}</div>`).join('') + `<p class="note">Kurzbefehl fehlt? Dann meldet iOS „Kurzbefehl nicht gefunden“. Namen genau so schreiben, inklusive Leerzeichen.</p>`;
 }
 $('#cmdList').addEventListener('click', e => { const b = e.target.closest('.cmd'); if (!b) return; show('jarvis'); submit(EXAMPLES[+b.dataset.i][1]); });
-$('#scList').addEventListener('click', e => { const b = e.target.closest('button[data-n]'); if (b) go(scURL(b.dataset.n, b.dataset.t)); });
+$('#scList').addEventListener('click', e => { const b = e.target.closest('button[data-n]'); if (b) go(scURL(b.dataset.n, b.dataset.t || undefined)); });
 document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => show(b.dataset.v)));
 
 /* =====================================================================
