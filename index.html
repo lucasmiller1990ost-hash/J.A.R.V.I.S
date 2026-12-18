@@ -724,7 +724,7 @@ const Cloud = {
     settings.cloudModels = list; saveSettings(); return list;
   },
   async chat(messages, json) {
-    let last;
+    let last; const errs = []; const note = (who, e) => { last = e; errs.push(who + ': ' + (e.status ? e.status + ' ' : '') + String(e.message || e).slice(0, 90)); };
     const pick = (j) => ((j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
     /* 1. Eigener Schlüssel (Groq / OpenRouter), falls hinterlegt */
     if (this.key) {
@@ -746,7 +746,7 @@ const Cloud = {
             if (e.status === 401 || e.status === 403) { this.status = 'error'; this.err = 'Schlüssel ungültig oder gesperrt.'; cloudUI(); break; }
           }
         }
-      } catch (e) { last = e; }
+      } catch (e) { note(this.p.name, e); }
     }
     /* 2. LLM7: kostenlos, ohne Anmeldung (nur die Modelle ohne Nutzungsabrechnung) */
     {
@@ -770,7 +770,7 @@ const Cloud = {
           catch (e) { if (e.status !== 400) throw e; delete body.response_format; j = await this.req('/chat/completions', body, base, 'unused'); }
           const txt = pick(j);
           if (txt) { this.status = 'ready'; this.model = 'LLM7 · ' + model; brainUI(); return txt; }
-        } catch (e) { last = e; if (e.status === 0) break; }
+        } catch (e) { note('LLM7 ' + model, e); if (e.status === 0) break; }
       }
     }
     /* 3. Pollinations: kostenlos, ohne Anmeldung (langsamer, ca. 1 Anfrage / 15 s) */
@@ -778,7 +778,18 @@ const Cloud = {
       const j = await this.req('/openai', { messages, seed: Math.floor(Math.random() * 1e6), private: true }, 'https://text.pollinations.ai', null);
       const txt = pick(j);
       if (txt) { this.status = 'ready'; this.model = 'Pollinations'; brainUI(); return txt; }
-    } catch (e) { last = e; }
+    } catch (e) { note('Pollinations', e); }
+    /* 4. Pollinations, einfache Schnittstelle */
+    try {
+      const sysMsg = messages.find(m => m.role === 'system'), conv = messages.filter(m => m.role !== 'system').slice(-6).map(m => (m.role === 'user' ? 'Nutzer: ' : 'Jarvis: ') + m.content).join('\n');
+      const url = 'https://text.pollinations.ai/' + encodeURIComponent(conv.slice(-1500)) + '?private=true' + (json ? '&json=true' : '') + '&system=' + encodeURIComponent((sysMsg ? sysMsg.content : '').slice(0, 3500));
+      const c = new AbortController(); const to = setTimeout(() => c.abort(), 30000);
+      const r = await fetch(url, { signal: c.signal }); clearTimeout(to);
+      const t = (await r.text()).trim();
+      if (!r.ok) throw Object.assign(new Error(t.slice(0, 120)), { status: r.status });
+      if (t) { this.status = 'ready'; this.model = 'Pollinations (einfach)'; brainUI(); return t; }
+    } catch (e) { note('Pollinations einfach', e); }
+    this.lastErrors = errs;
     if (last && last.status === 429) throw Object.assign(new Error('Alle kostenlosen KI-Dienste sind gerade ausgelastet. Bitte gleich nochmal.'), { status: 429 });
     throw last || new Error('Keine Antwort von der KI.');
   }
@@ -944,7 +955,7 @@ async function handle(raw, opts = {}) {
   /* --- Cloud-KI versteht alles Freie und übersetzt es in Befehle --- */
   if (!opts.fromAI && Cloud.available()) {
     try { return await aiRoute(text); }
-    catch (e) { addMsg('j', `Cloud-KI gerade nicht verfügbar (${e.message}). Ich nutze meine Grundfunktionen.`, { noSave: true }); }
+    catch (e) { addMsg('j', 'Die freie KI antwortet gerade nicht, ich nutze meine Grundfunktionen.' + (Cloud.lastErrors && Cloud.lastErrors.length ? '\n\nDetails: ' + Cloud.lastErrors.join(' | ') : ''), { noSave: true }); }
   }
 
   /* --- Erste Begegnung --- */
@@ -1436,11 +1447,25 @@ if (params.get('anrede') || params.get('ort') || params.get('form')) {
   if (/^(du|sie)$/.test(params.get('form') || '')) settings.form = params.get('form');
   saveSettings(); fillSettings(); history.replaceState(null, '', location.pathname);
 }
-if (cmd) { history.replaceState(null, '', location.pathname); cloudReady.then(() => submit(cmd)); }
+if (location.hash === '#diag') { setTimeout(diag, 500); }
+else if (cmd) { history.replaceState(null, '', location.pathname); cloudReady.then(() => submit(cmd)); }
 else if (!settings.onboarded) onboard();
 else if (!chat.length) say(`${greeting()}${N()}. ${S('Ich bin bereit.', 'Ich bin bereit.')}`, { noListen: true });
 
-window.__jarvis = { Cloud, Vault, aiSystem, handle, submit, parseWhen, parseDuration, calc, summarize, Mem, get memory() { return memory; }, settings, state };
+async function diag() {
+  const out = []; const t0 = () => performance.now();
+  const step = async (name, fn) => { const a = t0(); try { const r = await fn(); out.push(`OK ${name} (${Math.round(t0() - a)} ms): ${String(r).slice(0, 160)}`); } catch (e) { out.push(`FEHLER ${name}: ${e.status || ''} ${String(e.message || e).slice(0, 200)}`); } addMsg('j', out.join('\n'), { noSave: true }); out.length = 0; };
+  const msgs = [{ role: 'user', content: 'Antworte nur mit dem Wort: Bereit' }];
+  await step('LLM7 Modelle', async () => { const j = await Cloud.req('/models', null, 'https://api.llm7.io/v1', 'unused'); return (j.data || []).filter(m => m.usage_based_only === false).map(m => m.id).join(', '); });
+  for (const m of ['gpt-oss:120b', 'minimax-m3', 'gemma4:31b', 'gpt-oss:20b', 'mistral-Nemo-Instruct-2407'])
+    await step('LLM7 ' + m, async () => { const j = await Cloud.req('/chat/completions', { model: m, messages: msgs, max_tokens: 50 }, 'https://api.llm7.io/v1', 'unused'); return JSON.stringify(j.choices && j.choices[0] && j.choices[0].message); });
+  await step('LLM7 ohne Schlüssel', async () => { const j = await Cloud.req('/chat/completions', { model: 'gpt-oss:20b', messages: msgs, max_tokens: 50 }, 'https://api.llm7.io/v1', null); return JSON.stringify(j.choices && j.choices[0] && j.choices[0].message); });
+  await step('Pollinations POST', async () => { const j = await Cloud.req('/openai', { messages: msgs }, 'https://text.pollinations.ai', null); return JSON.stringify(j.choices && j.choices[0] && j.choices[0].message); });
+  await step('Pollinations GET', async () => { const r = await fetch('https://text.pollinations.ai/' + encodeURIComponent('Antworte nur mit dem Wort: Bereit')); return r.status + ' ' + (await r.text()); });
+  await step('Wikipedia', async () => { const r = await wiki('Mount Everest'); return r && r.text; });
+  await step('Wetter', async () => { const r = await weather('Kirchhain', 0); return r.place; });
+}
+window.__jarvis = { diag, Cloud, Vault, aiSystem, handle, submit, parseWhen, parseDuration, calc, summarize, Mem, get memory() { return memory; }, settings, state };
 })();
 </script>
 </body>
