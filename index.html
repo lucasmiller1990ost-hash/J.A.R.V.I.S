@@ -295,7 +295,7 @@ const store = {
 };
 const K = { mem: 'jarvis.v1.memory', set: 'jarvis.v1.settings', chat: 'jarvis.v1.chat', key: 'jarvis.v1.cloudkey' };
 const DEF = { anrede: '', form: 'sie', city: '', voiceURI: '', rate: 1, pitch: 1, speak: true, convo: false, autoRun: true,
-  appsViaShortcut: false, cloudOn: true, cloudProvider: 'groq', llm7Model: '', cloudMem: true, cloudModels: [], model: 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC', llmAuto: false, onboarded: false };
+  appsViaShortcut: false, cloudOn: true, cloudProvider: 'groq', llm7Models: [], cloudMem: true, cloudModels: [], model: 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC', llmAuto: false, onboarded: false };
 let settings = Object.assign({}, DEF, store.get(K.set, {}));
 let memory = store.get(K.mem, []);
 let chat = store.get(K.chat, []);
@@ -748,28 +748,34 @@ const Cloud = {
         }
       } catch (e) { last = e; }
     }
-    /* 2. LLM7: kostenlos, ohne Anmeldung */
-    try {
+    /* 2. LLM7: kostenlos, ohne Anmeldung (nur die Modelle ohne Nutzungsabrechnung) */
+    {
       const base = 'https://api.llm7.io/v1';
-      if (!settings.llm7Model) {
+      if (!Array.isArray(settings.llm7Models) || !settings.llm7Models.length) {
+        const pref = ['gpt-oss:120b', 'minimax-m3', 'gemma4:31b', 'gpt-oss:20b', 'mistral-Nemo-Instruct-2407'];
         try {
           const j = await this.req('/models', null, base, 'unused');
-          const ids = (j.data || j || []).map(m => m.id || m).filter(x => typeof x === 'string');
-          const pref = [/gpt-5|gpt-4\.1|gpt-4o(?!-mini)/, /deepseek.*(v3|chat)/, /gpt-oss-120b/, /qwen.*(235|72|3\.)/, /mistral-(large|medium|small)/, /llama-3\.3|llama-4/, /gpt-4o-mini|gpt-.*mini/];
-          settings.llm7Model = pref.map(r => ids.find(i => r.test(i))).find(Boolean) || 'default'; saveSettings();
-        } catch (e) { settings.llm7Model = 'default'; }
+          const free = (j.data || []).filter(m => m && m.usage_based_only === false).map(m => m.id);
+          const list = pref.filter(i => free.includes(i)).concat(free.filter(i => !pref.includes(i) && !/code|whisper|image|voxtral/i.test(i)));
+          settings.llm7Models = (list.length ? list : pref).slice(0, 4);
+        } catch (e) { settings.llm7Models = pref.slice(0, 3); }
+        saveSettings();
       }
-      const body = { model: settings.llm7Model, messages, temperature: 0.3, max_tokens: 900 };
-      if (json) body.response_format = { type: 'json_object' };
-      let j;
-      try { j = await this.req('/chat/completions', body, base, 'unused'); }
-      catch (e) { if (e.status !== 400 && e.status !== 404 && e.status !== 422) throw e; delete body.response_format; if (e.status !== 400) { body.model = 'default'; settings.llm7Model = ''; } j = await this.req('/chat/completions', body, base, 'unused'); }
-      const txt = pick(j);
-      if (txt) { this.status = 'ready'; this.model = 'LLM7 · ' + body.model; brainUI(); return txt; }
-    } catch (e) { last = e; }
+      for (const model of settings.llm7Models) {
+        const body = { model, messages, temperature: 0.3, max_tokens: 1200 };
+        if (json) body.response_format = { type: 'json_object' };
+        try {
+          let j;
+          try { j = await this.req('/chat/completions', body, base, 'unused'); }
+          catch (e) { if (e.status !== 400) throw e; delete body.response_format; j = await this.req('/chat/completions', body, base, 'unused'); }
+          const txt = pick(j);
+          if (txt) { this.status = 'ready'; this.model = 'LLM7 · ' + model; brainUI(); return txt; }
+        } catch (e) { last = e; if (e.status === 0) break; }
+      }
+    }
     /* 3. Pollinations: kostenlos, ohne Anmeldung (langsamer, ca. 1 Anfrage / 15 s) */
     try {
-      const j = await this.req('/openai', { model: 'openai', messages, temperature: 0.3, seed: Math.floor(Math.random() * 1e6), private: true }, 'https://text.pollinations.ai', null);
+      const j = await this.req('/openai', { messages, seed: Math.floor(Math.random() * 1e6), private: true }, 'https://text.pollinations.ai', null);
       const txt = pick(j);
       if (txt) { this.status = 'ready'; this.model = 'Pollinations'; brainUI(); return txt; }
     } catch (e) { last = e; }
