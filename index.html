@@ -751,35 +751,21 @@ const Cloud = {
     /* 2. LLM7: kostenlos, ohne Anmeldung (nur die Modelle ohne Nutzungsabrechnung) */
     {
       const base = 'https://api.llm7.io/v1';
-      if (!Array.isArray(settings.llm7Models) || !settings.llm7Models.length) {
-        const pref = ['gpt-oss:120b', 'minimax-m3', 'gemma4:31b', 'gpt-oss:20b', 'mistral-Nemo-Instruct-2407'];
-        try {
-          const j = await this.req('/models', null, base, 'unused');
-          const free = (j.data || []).filter(m => m && m.usage_based_only === false).map(m => m.id);
-          const list = pref.filter(i => free.includes(i)).concat(free.filter(i => !pref.includes(i) && !/code|whisper|image|voxtral/i.test(i)));
-          settings.llm7Models = (list.length ? list : pref).slice(0, 4);
-        } catch (e) { settings.llm7Models = pref.slice(0, 3); }
-        saveSettings();
-      }
-      for (const model of settings.llm7Models) {
+      const free = ['gemma4:31b', 'gpt-oss:20b', 'mistral-Nemo-Instruct-2407']; // live geprüft: diese Modelle sind ohne Guthaben nutzbar
+      for (const model of free) {
         const body = { model, messages, temperature: 0.3, max_tokens: 1200 };
         if (json) body.response_format = { type: 'json_object' };
         try {
           let j;
-          try { j = await this.req('/chat/completions', body, base, 'unused'); }
-          catch (e) { if (e.status !== 400) throw e; delete body.response_format; j = await this.req('/chat/completions', body, base, 'unused'); }
+          const call = async () => { try { return await this.req('/chat/completions', body, base, 'unused'); } catch (e) { if (e.status === 429) { await sleep(1300); return await this.req('/chat/completions', body, base, 'unused'); } throw e; } };
+          try { j = await call(); }
+          catch (e) { if (e.status !== 400) throw e; delete body.response_format; j = await call(); }
           const txt = pick(j);
           if (txt) { this.status = 'ready'; this.model = 'LLM7 · ' + model; brainUI(); return txt; }
         } catch (e) { note('LLM7 ' + model, e); if (e.status === 0) break; }
       }
     }
-    /* 3. Pollinations: kostenlos, ohne Anmeldung (langsamer, ca. 1 Anfrage / 15 s) */
-    try {
-      const j = await this.req('/openai', { messages, seed: Math.floor(Math.random() * 1e6), private: true }, 'https://text.pollinations.ai', null);
-      const txt = pick(j);
-      if (txt) { this.status = 'ready'; this.model = 'Pollinations'; brainUI(); return txt; }
-    } catch (e) { note('Pollinations', e); }
-    /* 4. Pollinations, einfache Schnittstelle */
+    /* 3. Pollinations (ohne Anmeldung, höchstens 1 Antwort alle 45 Sekunden) */
     try {
       const sysMsg = messages.find(m => m.role === 'system'), conv = messages.filter(m => m.role !== 'system').slice(-6).map(m => (m.role === 'user' ? 'Nutzer: ' : 'Jarvis: ') + m.content).join('\n');
       const url = 'https://text.pollinations.ai/' + encodeURIComponent(conv.slice(-1500)) + '?private=true' + (json ? '&json=true' : '') + '&system=' + encodeURIComponent((sysMsg ? sysMsg.content : '').slice(0, 3500));
@@ -796,7 +782,7 @@ const Cloud = {
 };
 function cloudUI(msg) {
   const st = !Cloud.key ? 'off' : Cloud.status;
-  $('#cloudMsg').textContent = msg || (st === 'off' ? 'Kein eigener Schlüssel: Jarvis nutzt die freien Dienste LLM7 und Pollinations. Mit Groq-Schlüssel wird er schneller und zuverlässiger.' : st === 'error' ? 'Fehler: ' + Cloud.err : `Bereit · ${Cloud.p.name}${Cloud.model ? ' · ' + Cloud.model : ''}. Schlüssel verschlüsselt gespeichert.`);
+  $('#cloudMsg').textContent = msg || (st === 'off' ? 'Kein eigener Schlüssel: Jarvis nutzt die freie KI von LLM7 (Gemma 4) und als Reserve Pollinations. Mit Groq-Schlüssel wird er schneller und zuverlässiger.' : st === 'error' ? 'Fehler: ' + Cloud.err : `Bereit · ${Cloud.p.name}${Cloud.model ? ' · ' + Cloud.model : ''}. Schlüssel verschlüsselt gespeichert.`);
   $('#cloudDel').disabled = !Cloud.key;
   brainUI();
 }
@@ -1457,7 +1443,7 @@ async function diag() {
   const step = async (name, fn) => { const a = t0(); try { const r = await fn(); out.push(`OK ${name} (${Math.round(t0() - a)} ms): ${String(r).slice(0, 160)}`); } catch (e) { out.push(`FEHLER ${name}: ${e.status || ''} ${String(e.message || e).slice(0, 200)}`); } addMsg('j', out.join('\n'), { noSave: true }); out.length = 0; };
   const msgs = [{ role: 'user', content: 'Antworte nur mit dem Wort: Bereit' }];
   await step('LLM7 Modelle', async () => { const j = await Cloud.req('/models', null, 'https://api.llm7.io/v1', 'unused'); return (j.data || []).filter(m => m.usage_based_only === false).map(m => m.id).join(', '); });
-  for (const m of ['gpt-oss:120b', 'minimax-m3', 'gemma4:31b', 'gpt-oss:20b', 'mistral-Nemo-Instruct-2407'])
+  for (const m of ['gemma4:31b', 'gpt-oss:20b', 'mistral-Nemo-Instruct-2407'])
     await step('LLM7 ' + m, async () => { const j = await Cloud.req('/chat/completions', { model: m, messages: msgs, max_tokens: 50 }, 'https://api.llm7.io/v1', 'unused'); return JSON.stringify(j.choices && j.choices[0] && j.choices[0].message); });
   await step('LLM7 ohne Schlüssel', async () => { const j = await Cloud.req('/chat/completions', { model: 'gpt-oss:20b', messages: msgs, max_tokens: 50 }, 'https://api.llm7.io/v1', null); return JSON.stringify(j.choices && j.choices[0] && j.choices[0].message); });
   await step('Pollinations POST', async () => { const j = await Cloud.req('/openai', { messages: msgs }, 'https://text.pollinations.ai', null); return JSON.stringify(j.choices && j.choices[0] && j.choices[0].message); });
