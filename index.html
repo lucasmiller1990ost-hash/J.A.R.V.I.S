@@ -51,7 +51,7 @@ main{overflow:hidden;position:relative}
   <h1>J.A.R.V.I.S.</h1>
   <div class="pill" id="pill" data-s="idle" role="status" aria-live="polite"><span class="dot"></span><span id="stateText">Bereit</span></div>
 </header>
-<div class="brain"><span>KI-Modell: <b id="llmState">aus</b></span><span>Netz: <b id="netState">online</b></span><span>Stimme: <b id="ttsState">–</b></span></div>
+<div class="brain"><span>KI: <b id="llmState">nur Befehle</b></span><span>Netz: <b id="netState">online</b></span><span>Stimme: <b id="ttsState">–</b></span></div>
 </div>
 
 <main>
@@ -180,6 +180,25 @@ textarea.in{min-height:80px;resize:vertical}
     <label class="toggle"><span>Einfache Aktionen sofort ausführen<small>Licht, Timer, Apps. Anrufe, Nachrichten und Termine fragen immer nach.</small></span><input type="checkbox" class="sw" id="sAuto"></label>
     <label class="toggle"><span>Apps immer über Kurzbefehl öffnen<small>Zuverlässiger, wenn ein direkter App-Link nicht reagiert</small></span><input type="checkbox" class="sw" id="sAppsSc"></label>
   </div>
+  <div class="card" id="cloudCard">
+    <h3>Cloud-KI: Jarvis versteht alles (kostenlos)</h3>
+    <p class="note" style="margin-top:0">Ein großes Sprachmodell versteht freie Sprache, führt Gespräche und übersetzt Ihre Wünsche in Aktionen. Kostenloser Tarif, keine Kreditkarte. Grenze: rund 100 Anfragen pro Modell und Tag, Jarvis wechselt bei Bedarf automatisch auf das nächste Modell.</p>
+    <label class="field"><span>Anbieter</span><select id="sProv" class="in"><option value="groq">Groq (empfohlen, sehr schnell)</option><option value="openrouter">OpenRouter (Alternative)</option></select></label>
+    <ol class="steps note" style="color:var(--dim)">
+      <li><a id="keyLink" href="https://console.groq.com/keys" target="_blank" rel="noopener" style="color:var(--cy)">Schlüssel-Seite öffnen</a> und kostenlos anmelden (z. B. mit Google).</li>
+      <li>„Create API Key“ tippen, Namen „Jarvis“ eingeben, den Schlüssel kopieren.</li>
+      <li>Hier einfügen und „Speichern und testen“ tippen.</li>
+    </ol>
+    <label class="field"><span>API-Schlüssel</span><input id="cloudKey" class="in" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="gsk_…"></label>
+    <div class="row">
+      <button class="btn p" id="cloudSave" type="button">Speichern und testen</button>
+      <button class="btn d" id="cloudDel" type="button">Schlüssel löschen</button>
+    </div>
+    <p class="note" id="cloudMsg">Kein Schlüssel hinterlegt.</p>
+    <label class="toggle"><span>Cloud-KI verwenden</span><input type="checkbox" class="sw" id="sCloudOn"></label>
+    <label class="toggle"><span>Gedächtnis mitsenden<small>Damit Jarvis Sie kennt. Aus: Er antwortet ohne Ihre gespeicherten Fakten.</small></span><input type="checkbox" class="sw" id="sCloudMem"></label>
+    <p class="note">Datenschutz: Ihre Anfragen (und, wenn eingeschaltet, Ihre Gedächtnis-Einträge) gehen zur Beantwortung an den Anbieter. Der Schlüssel wird verschlüsselt auf diesem iPhone gespeichert. Ohne Netz arbeitet Jarvis mit den Grundfunktionen weiter.</p>
+  </div>
   <div class="card">
     <h3>Lokales KI-Modell (optional)</h3>
     <p class="note" style="margin-top:0">Ein Open-Source-Sprachmodell läuft direkt auf Ihrem iPhone, ohne Kosten und ohne Cloud. Es braucht iOS 26 oder neuer und einen einmaligen Download im WLAN. Danach funktioniert es offline. Kleine Modelle können sich irren.</p>
@@ -234,7 +253,7 @@ code{background:#0c1c2c;border:1px solid var(--line);padding:1px 6px;border-radi
       <li>„Hey Jarvis“ als Dauer-Lauschwort geht nicht. iOS erlaubt Web-Apps kein Mithören im Hintergrund. Nutzen Sie „Hey Siri, Jarvis“ oder den Mikrofon-Knopf.</li>
       <li>WLAN, Bluetooth, Taschenlampe, Lautstärke, Timer, Erinnerungen, Notizen und Termine laufen über Kurzbefehle. Beim Start fragt iOS eventuell kurz nach, danach tippen Sie oben links auf „◀ Safari“, um zurückzukommen.</li>
       <li>Nachrichten und Anrufe werden nur vorbereitet. Senden bzw. Wählen bestätigen Sie selbst.</li>
-      <li>Ohne KI-Modell versteht Jarvis feste Befehle, Wetter, Wissensfragen (Wikipedia), Rechnen und Zusammenfassungen. Freie Gespräche und Planung brauchen das lokale Modell.</li>
+      <li>Ohne Cloud-KI versteht Jarvis nur feste Befehle, Wetter, Wissensfragen (Wikipedia), Rechnen und Zusammenfassungen. Mit Cloud-KI (Einstellungen) versteht er freie Sprache. Der kostenlose Tarif hat ein Tageslimit.</li>
       <li>Falls der Mikrofon-Knopf nicht reagiert: Tippen Sie ins Textfeld und nutzen Sie das Mikrofon der iPhone-Tastatur. Das klappt immer.</li>
     </ul>
   </div>
@@ -274,9 +293,9 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
   del(k) { try { localStorage.removeItem(k); } catch (e) {} }
 };
-const K = { mem: 'jarvis.v1.memory', set: 'jarvis.v1.settings', chat: 'jarvis.v1.chat' };
+const K = { mem: 'jarvis.v1.memory', set: 'jarvis.v1.settings', chat: 'jarvis.v1.chat', key: 'jarvis.v1.cloudkey' };
 const DEF = { anrede: '', form: 'sie', city: '', voiceURI: '', rate: 1, pitch: 1, speak: true, convo: false, autoRun: true,
-  appsViaShortcut: false, model: 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC', llmAuto: false, onboarded: false };
+  appsViaShortcut: false, cloudOn: true, cloudProvider: 'groq', cloudMem: true, cloudModels: [], model: 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC', llmAuto: false, onboarded: false };
 let settings = Object.assign({}, DEF, store.get(K.set, {}));
 let memory = store.get(K.mem, []);
 let chat = store.get(K.chat, []);
@@ -520,7 +539,7 @@ function go(url) {
    5. Sprachausgabe (iOS-Stimmen, kostenlos)
    ===================================================================== */
 const TTS = 'speechSynthesis' in window;
-let voices = [], speakQueue = [];
+let voices = [], speakQueue = [], speakingNow = false, speakDone = [];
 function loadVoices() {
   if (!TTS) { $('#ttsState').textContent = 'nicht verfügbar'; return; }
   voices = speechSynthesis.getVoices().filter(v => /^de/i.test(v.lang));
@@ -537,23 +556,24 @@ function pickVoice() {
 const forSpeech = t => t.replace(/https?:\/\/\S+/g, '').replace(/[*_#>`]/g, '').replace(/°C/g, ' Grad').replace(/\bz\.\s?B\./g, 'zum Beispiel').replace(/\s+/g, ' ').trim();
 function speak(text, done) {
   if (!TTS || !settings.speak || !text) { done && done(); return; }
-  speechSynthesis.cancel();
   const parts = (forSpeech(text).match(/[^.!?]+[.!?]*/g) || [text]).reduce((a, s) => { if (a.length && (a[a.length - 1] + s).length < 180) a[a.length - 1] += s; else a.push(s); return a; }, []);
-  speakQueue = parts.slice();
-  const next = () => {
-    const p = speakQueue.shift();
-    if (!p) { setState('idle'); done && done(); return; }
-    const u = new SpeechSynthesisUtterance(p.trim());
-    u.lang = 'de-DE'; const v = pickVoice(); if (v) u.voice = v;
-    u.rate = settings.rate; u.pitch = settings.pitch;
-    u.onstart = () => { setState('speak'); core.kick(.8); };
-    u.onboundary = () => core.kick(.55);
-    u.onend = next; u.onerror = () => { speakQueue = []; setState('idle'); done && done(); };
-    speechSynthesis.speak(u);
-  };
-  next();
+  speakQueue.push(...parts); if (done) speakDone.push(done);
+  if (!speakingNow) speakNext();
 }
-function stopSpeaking() { if (TTS) { speakQueue = []; speechSynthesis.cancel(); } if (state.s === 'speak') setState('idle'); }
+function speakNext() {
+  const p = speakQueue.shift();
+  if (!p) { speakingNow = false; setState('idle'); const cb = speakDone; speakDone = []; cb.forEach(f => f()); return; }
+  speakingNow = true;
+  const u = new SpeechSynthesisUtterance(p.trim());
+  u.lang = 'de-DE'; const v = pickVoice(); if (v) u.voice = v;
+  u.rate = settings.rate; u.pitch = settings.pitch;
+  u.onstart = () => { setState('speak'); core.kick(.8); };
+  u.onboundary = () => core.kick(.55);
+  u.onend = speakNext;
+  u.onerror = () => { speakQueue = []; speakingNow = false; setState('idle'); const cb = speakDone; speakDone = []; cb.forEach(f => f()); };
+  speechSynthesis.speak(u);
+}
+function stopSpeaking() { if (TTS) { speakQueue = []; speakDone = []; speakingNow = false; speechSynthesis.cancel(); } if (state.s === 'speak') setState('idle'); }
 
 /* =====================================================================
    6. Spracherkennung (Apple-Diktat über Safari, kostenlos)
@@ -639,7 +659,7 @@ const LLM = {
 };
 function llmUI(p) {
   const st = LLM.status;
-  $('#llmState').textContent = { off: 'aus', loading: 'lädt …', ready: 'bereit', error: 'Fehler' }[st];
+  brainUI();
   $('#llmLoad').disabled = st === 'loading';
   $('#llmLoad').textContent = st === 'ready' ? 'Neu laden' : 'Modell laden';
   if (typeof p === 'object' && p) {
@@ -649,6 +669,142 @@ function llmUI(p) {
   else if (st === 'ready') { $('#llmBar').style.width = '100%'; $('#llmMsg').textContent = 'Bereit: ' + LLM.id + '. Läuft komplett auf diesem Gerät.'; }
   else if (st === 'error') $('#llmMsg').textContent = 'Konnte nicht laden: ' + LLM.err;
   else if (st === 'off') { $('#llmBar').style.width = '0'; }
+}
+
+/* =====================================================================
+   7b. Cloud-KI (kostenloser Tarif bei Groq oder OpenRouter)
+   Der Zugangsschlüssel wird mit AES-256 verschlüsselt gespeichert. Der
+   Entschlüsselungs-Schlüssel ist im Browser als nicht auslesbar markiert.
+   ===================================================================== */
+const Vault = {
+  db() { return new Promise((res, rej) => { const r = indexedDB.open('jarvis-vault', 1); r.onupgradeneeded = () => r.result.createObjectStore('k'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
+  async idb(mode, fn) { const db = await this.db(); return new Promise((res, rej) => { const tx = db.transaction('k', mode); const q = fn(tx.objectStore('k')); tx.oncomplete = () => res(q && q.result); tx.onerror = () => rej(tx.error); }); },
+  async aes() {
+    let k = await this.idb('readonly', st => st.get('aes'));
+    if (!k) { k = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']); await this.idb('readwrite', st => st.put(k, 'aes')); }
+    return k;
+  },
+  b64: b => btoa(String.fromCharCode(...new Uint8Array(b))), unb64: t => Uint8Array.from(atob(t), c => c.charCodeAt(0)),
+  async save(secret) { const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await this.aes(), new TextEncoder().encode(secret)); store.set(K.key, { iv: this.b64(iv), ct: this.b64(ct) }); },
+  async load() { const v = store.get(K.key, null); if (!v) return null; try { const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: this.unb64(v.iv) }, await this.aes(), this.unb64(v.ct)); return new TextDecoder().decode(pt); } catch (e) { return null; } },
+  clear() { store.del(K.key); }
+};
+const PROVIDERS = {
+  groq: { name: 'Groq', base: 'https://api.groq.com/openai/v1', keys: 'https://console.groq.com/keys', prefer: ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'llama-3.3-70b-versatile', 'openai/gpt-oss-20b', 'llama-3.1-8b-instant'] },
+  openrouter: { name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', keys: 'https://openrouter.ai/settings/keys', prefer: [] }
+};
+const Cloud = {
+  key: null, status: 'off', err: '',
+  get p() { return PROVIDERS[settings.cloudProvider] || PROVIDERS.groq; },
+  async init() { this.key = await Vault.load().catch(() => null); this.status = this.key ? 'ready' : 'off'; cloudUI(); },
+  available() { return settings.cloudOn && !!this.key && navigator.onLine; },
+  async req(path, body) {
+    const r = await fetch(this.p.base + path, { method: body ? 'POST' : 'GET', headers: Object.assign({ 'Authorization': 'Bearer ' + this.key }, body ? { 'Content-Type': 'application/json' } : {}, settings.cloudProvider === 'openrouter' ? { 'X-Title': 'Jarvis' } : {}), body: body ? JSON.stringify(body) : undefined });
+    let j = null; try { j = await r.json(); } catch (e) {}
+    if (!r.ok) { const e = new Error((j && j.error && (j.error.message || j.error)) || ('HTTP ' + r.status)); e.status = r.status; throw e; }
+    return j;
+  },
+  async discover() {
+    const j = await this.req('/models'); const ids = (j.data || []).map(m => m.id);
+    let list;
+    if (settings.cloudProvider === 'openrouter') {
+      const free = ids.filter(i => /:free$/.test(i));
+      const rank = i => [/deepseek.*(chat|v3)/, /qwen.*(235|3\.|72b)/, /llama-3\.3-70b/, /gpt-oss-120b/, /gemma-3-27b/, /mistral/].findIndex(r => r.test(i));
+      list = free.filter(i => rank(i) >= 0).sort((a, b) => rank(a) - rank(b)).slice(0, 4);
+      if (!list.length) list = free.slice(0, 3);
+    } else {
+      list = this.p.prefer.filter(i => ids.includes(i));
+      if (!list.length) list = ids.filter(i => /gpt-oss|qwen|llama|kimi|deepseek/.test(i) && !/guard|whisper|tts|orpheus/.test(i)).slice(0, 3);
+    }
+    if (!list.length) throw new Error('Keine passenden kostenlosen Modelle gefunden.');
+    settings.cloudModels = list; saveSettings(); return list;
+  },
+  async chat(messages, json) {
+    if (!settings.cloudModels || !settings.cloudModels.length) await this.discover();
+    let last;
+    for (const model of settings.cloudModels) {
+      const body = { model, messages, temperature: 0.4, max_tokens: 900 };
+      if (json) body.response_format = { type: 'json_object' };
+      if (settings.cloudProvider === 'groq' && /gpt-oss/.test(model)) body.reasoning_effort = 'low';
+      if (settings.cloudProvider === 'groq' && /qwen3/.test(model)) body.reasoning_format = 'hidden';
+      try {
+        let j;
+        try { j = await this.req('/chat/completions', body); }
+        catch (e) { if (e.status !== 400) throw e; delete body.response_format; delete body.reasoning_effort; delete body.reasoning_format; j = await this.req('/chat/completions', body); }
+        const txt = ((j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+        if (txt) { this.status = 'ready'; this.model = model; cloudUI(); return txt; }
+      } catch (e) {
+        last = e;
+        if (e.status === 401 || e.status === 403) { this.status = 'error'; this.err = 'Schlüssel ungültig oder gesperrt.'; cloudUI(); throw new Error(this.err); }
+      }
+    }
+    if (last && last.status === 429) throw Object.assign(new Error('Tageslimit des kostenlosen Tarifs erreicht. Morgen geht es weiter.'), { status: 429 });
+    throw last || new Error('Keine Antwort von der Cloud-KI.');
+  }
+};
+function cloudUI(msg) {
+  const st = !Cloud.key ? 'off' : Cloud.status;
+  $('#cloudMsg').textContent = msg || (st === 'off' ? 'Kein Schlüssel hinterlegt.' : st === 'error' ? 'Fehler: ' + Cloud.err : `Bereit · ${Cloud.p.name}${Cloud.model ? ' · ' + Cloud.model : ''}. Schlüssel verschlüsselt gespeichert.`);
+  $('#cloudDel').disabled = !Cloud.key;
+  brainUI();
+}
+function brainUI() {
+  $('#llmState').textContent = Cloud.available() ? 'Cloud (' + Cloud.p.name + ')' : LLM.status === 'ready' ? 'lokal' : LLM.status === 'loading' ? 'lokal lädt …' : 'nur Befehle';
+}
+
+/* Die Cloud-KI versteht freie Sprache und übersetzt sie in Jarvis-Befehle */
+function aiSystem() {
+  const now = new Date();
+  const facts = settings.cloudMem ? (memory.slice(-50).map(e => `- [${e.cat}] ${e.text}`).join('\n') || '- (noch leer)') : '- (Nutzer hat das Mitsenden ausgeschaltet)';
+  return `Du bist J.A.R.V.I.S., der persönliche Sprachassistent ${settings.anrede ? 'von ' + settings.anrede + ' ' : ''}auf seinem iPhone. Stil: höflich, präzise, mit leisem trockenem Humor wie Jarvis aus Iron Man. ${settings.form === 'du' ? 'Duze den Nutzer.' : 'Sieze den Nutzer.'}${settings.anrede ? ' Anrede: „' + settings.anrede + '“ (sparsam verwenden).' : ''}
+Deine Antworten werden vorgelesen: kurz und natürlich, meist 1–3 Sätze, keine Aufzählungszeichen, kein Markdown. Mehr Details nur, wenn der Nutzer sie will.
+Jetzt: ${now.toLocaleDateString('de-DE', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })}, ${now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr. Standard-Ort für Wetter: ${settings.city || 'unbekannt'}.
+
+Antworte IMMER nur mit einem JSON-Objekt: {"antwort": "...", "befehle": [], "merken": []}
+
+"befehle": Will der Nutzer etwas auf dem iPhone tun, gib einen oder mehrere Befehle GENAU in diesen Formen aus (Platzhalter ersetzen):
+- "Taschenlampe an" / "Taschenlampe aus"
+- "WLAN an" / "WLAN aus" / "Bluetooth an" / "Bluetooth aus"
+- "Lautstärke auf 40 Prozent"
+- "Timer 300 Sekunden"
+- "Erinnere mich am 19.12.2026 um 09:00 an TITEL" (ohne Zeitangabe: "Erinnere mich an TITEL")
+- "Termin TITEL am 19.12.2026 um 14:00"
+- "Notiz: TEXT"
+- "Öffne APPNAME" (z. B. Safari, Kamera, Karten, WhatsApp, Einstellungen) oder "Öffne beispiel.de"
+- "Suche nach SUCHBEGRIFF"
+- "Schreib eine Nachricht an NAME: TEXT"
+- "Ruf NAME an" oder "Ruf 01711234567 an"
+- "Schreib eine E-Mail an NAME: TEXT"
+- "Wetter heute in ORT" / "Wetter morgen in ORT" / "Wetter übermorgen in ORT"
+- "Vergiss STICHWORT" / "Vergiss alles"
+- "Nenn mich NAME" / "Du kannst mich duzen" / "Sieze mich"
+- "Diktat" / "Zeig dein Gedächtnis"
+Regeln: Rechne relative Angaben (morgen, nächsten Freitag, in 2 Stunden) selbst in absolutes Datum TT.MM.JJJJ und Uhrzeit HH:MM um. Fehlt etwas Wichtiges (z. B. die Uhrzeit eines Termins oder der Text einer Nachricht), frage in "antwort" nach und gib noch keinen Befehl. Wetter, Datum und Uhrzeit nie raten: Wetter immer über den Wetter-Befehl. Wenn "befehle" nicht leer ist, lass "antwort" leer (Jarvis bestätigt selbst). Erfinde keine Telefonnummern.
+Fragen, Erklärungen, Planung, Ideen, Rat, Texte, Rechnen, Smalltalk: beantworte sie selbst in "antwort". Bei tagesaktuellen Dingen (Nachrichten, Preise, Sportergebnisse) sag ehrlich, dass dein Wissen nicht tagesaktuell ist, und gib zusätzlich den Befehl "Suche nach …" aus.
+Behaupte nie, etwas ausgeführt zu haben, wofür du keinen Befehl ausgibst.
+
+"merken": Kurze Fakten in 3. Person (z. B. "Trinkt Kaffee schwarz", "Projekt Website: Relaunch bis März"), nur wenn der Nutzer um Merken bittet oder dauerhafte Dinge über sich, seine Arbeit, Projekte, Aufgaben, Abläufe, Vorlieben oder Kontakte (mit Telefonnummer) sagt. Nichts doppelt speichern, was unten schon steht. Niemals Passwörter, PINs, Konto- oder Kartendaten.
+
+Was du über den Nutzer weißt:
+${facts}`;
+}
+async function aiRoute(text) {
+  const hist = chat.slice(-11, -1).map(m => ({ role: m.r === 'u' ? 'user' : 'assistant', content: m.t.slice(0, 500) }));
+  $('#interim').textContent = 'Ich denke nach …';
+  let raw;
+  try { raw = await Cloud.chat([{ role: 'system', content: aiSystem() }, ...hist, { role: 'user', content: text }], true); }
+  finally { $('#interim').textContent = ''; }
+  let o;
+  try { o = JSON.parse(raw); } catch (e) { const m = raw.match(/\{[\s\S]*\}/); try { o = m ? JSON.parse(m[0]) : null; } catch (x) { o = null; } }
+  if (!o || typeof o !== 'object') o = { antwort: raw };
+  const cmds = (Array.isArray(o.befehle) ? o.befehle : []).filter(c => typeof c === 'string' && c.trim()).slice(0, 4);
+  const saved = [];
+  (Array.isArray(o.merken) ? o.merken : []).slice(0, 5).forEach(f => { if (typeof f !== 'string') return; const r = Mem.add(null, f); if (r && r !== 'secret' && r.t > Date.now() - 2000) saved.push(r.text); });
+  const ans = typeof o.antwort === 'string' ? o.antwort.trim() : '';
+  if (ans) say(ans, { noListen: cmds.length > 0 });
+  for (const c of cmds) await handle(c, { fromAI: true });
+  if (!ans && !cmds.length) say(saved.length ? 'Notiert.' : 'Dazu fällt mir gerade nichts ein.');
+  if (saved.length) addMsg('j', 'Gemerkt: ' + saved.join(' · '), { noSave: true });
 }
 
 /* =====================================================================
@@ -676,7 +832,7 @@ function addMsg(r, t, extra) {
 }
 function say(text, extra = {}) {
   const el = addMsg('j', text, extra);
-  speak(extra.speak || text, () => { if (settings.convo && !extra.noListen && document.visibilityState === 'visible' && !state.pending?.confirm) setTimeout(() => { try { startListening(); } catch (e) {} }, 350); });
+  speak(extra.speak || text, () => { if (settings.convo && !listening && !extra.noListen && document.visibilityState === 'visible' && !state.pending?.confirm) setTimeout(() => { try { startListening(); } catch (e) {} }, 350); });
   return el;
 }
 /* Eine iPhone-Aktion anbieten. Einfache Aktionen laufen sofort (wenn erlaubt), wichtige immer erst nach Bestätigung. */
@@ -701,6 +857,7 @@ const JOKES = ['Ich habe versucht, einen Witz über Akkus zu erzählen. Er hatte
 
 async function submit(raw) {
   raw = String(raw || '').trim(); if (!raw) return;
+  stopSpeaking();
   addMsg('u', raw);
   setState('think'); core.kick(.4);
   try { await handle(raw); }
@@ -708,7 +865,7 @@ async function submit(raw) {
   if (state.s === 'think') setState('idle');
 }
 
-async function handle(raw) {
+async function handle(raw, opts = {}) {
   const text = raw.replace(/^(hey|hallo|okay|ok|hi)?\s*jarvis[\s,!.:]*/i, '').trim() || raw;
   const q = text.toLowerCase().replace(/[?!.]+$/, '').replace(/\s+/g, ' ').trim();
   let m;
@@ -727,6 +884,12 @@ async function handle(raw) {
       if (NO.test(q) && q.split(' ').length < 3) { state.pending = null; say('Gut, dann lassen wir das.'); return; }
       state.pending = null; return p.ask(text, q);
     }
+  }
+
+  /* --- Cloud-KI versteht alles Freie und übersetzt es in Befehle --- */
+  if (!opts.fromAI && Cloud.available()) {
+    try { return await aiRoute(text); }
+    catch (e) { addMsg('j', `Cloud-KI gerade nicht verfügbar (${e.message}). Ich nutze meine Grundfunktionen.`, { noSave: true }); }
   }
 
   /* --- Erste Begegnung --- */
@@ -931,17 +1094,17 @@ async function handle(raw) {
 
   /* --- Freies Denken: lokales Modell --- */
   const isQuestion = /^(was|wer|wie|wieso|warum|weshalb|wo|wann|welche|welcher|welches|erklär|erkläre|erzähl|kannst du|weißt du|weisst du)\b/.test(q);
-  if (LLM.status === 'ready') {
+  if (LLM.status === 'ready' && !opts.fromAI) {
     if (/^(was|wer) (ist|war|sind|waren) /.test(q) && q.split(' ').length <= 6) { const w = await tryWiki(q); if (w) return; }
     return llmAnswer(text);
   }
 
   /* --- Ohne Modell: Wissen aus Wikipedia --- */
-  if (isQuestion) { const w = await tryWiki(q); if (w) return; }
+  if (isQuestion && !opts.fromAI) { const w = await tryWiki(q); if (w) return; }
   if (/(plan|planen|hilf mir|soll ich|entscheid|vor- und nachteile|pro und contra|ideen? für|schreib mir|formulier)/.test(q)) {
-    return say(`Für Planung, Entscheidungen und freie Texte brauche ich das lokale KI-Modell. ${S('Sie können es', 'Du kannst es')} kostenlos unter Einstellungen laden. Es läuft dann komplett auf diesem iPhone.`, { actions: [{ label: 'Zu den Einstellungen', run: () => show('settings') }] });
+    return say(`Für Planung, Entscheidungen und freie Texte brauche ich die Cloud-KI. ${S('Sie können sie', 'Du kannst sie')} kostenlos unter Einstellungen einrichten.`, { actions: [{ label: 'Zu den Einstellungen', run: () => show('settings') }] });
   }
-  return say(`Das habe ich nicht verstanden. ${S('Sagen Sie', 'Sag')} zum Beispiel „Taschenlampe an“, „Wetter morgen“ oder „Merke dir …“. Für freie Gespräche ${S('laden Sie', 'lade')} das lokale KI-Modell in den Einstellungen.`, { actions: [{ label: 'Beispiele ansehen', run: () => show('help') }] });
+  return say(`Das habe ich nicht verstanden. ${S('Sagen Sie', 'Sag')} zum Beispiel „Taschenlampe an“, „Wetter morgen“ oder „Merke dir …“. Damit ich alles verstehe, ${S('richten Sie', 'richte')} in den Einstellungen die kostenlose Cloud-KI ein.`, { actions: [{ label: 'Beispiele ansehen', run: () => show('help') }] });
 }
 
 async function tryWiki(q) {
@@ -1135,6 +1298,8 @@ function fillSettings() {
   $('#sRate').value = settings.rate; $('#sPitch').value = settings.pitch; $('#sRateV').textContent = (+settings.rate).toFixed(2); $('#sPitchV').textContent = (+settings.pitch).toFixed(2);
   $('#sSpeak').checked = settings.speak; $('#sConvo').checked = settings.convo; $('#sAuto').checked = settings.autoRun; $('#sAppsSc').checked = settings.appsViaShortcut;
   $('#sModel').value = settings.model; $('#sLlmAuto').checked = settings.llmAuto;
+  $('#sProv').value = settings.cloudProvider; $('#sCloudOn').checked = settings.cloudOn; $('#sCloudMem').checked = settings.cloudMem;
+  $('#keyLink').href = (PROVIDERS[settings.cloudProvider] || PROVIDERS.groq).keys; $('#cloudKey').placeholder = settings.cloudProvider === 'openrouter' ? 'sk-or-…' : 'gsk_…';
 }
 const bindSet = (id, key, fn = el => el.value, ev = 'change') => $(id).addEventListener(ev, e => { settings[key] = fn(e.target); saveSettings(); fillSettings(); if (key === 'voiceURI') loadVoices(); });
 bindSet('#sAnrede', 'anrede', el => { settings.onboarded = true; return el.value.trim(); });
@@ -1142,7 +1307,24 @@ bindSet('#sForm', 'form'); bindSet('#sCity', 'city', el => el.value.trim());
 bindSet('#sVoice', 'voiceURI');
 bindSet('#sRate', 'rate', el => +el.value, 'input'); bindSet('#sPitch', 'pitch', el => +el.value, 'input');
 bindSet('#sSpeak', 'speak', el => el.checked); bindSet('#sConvo', 'convo', el => el.checked); bindSet('#sAuto', 'autoRun', el => el.checked); bindSet('#sAppsSc', 'appsViaShortcut', el => el.checked);
-bindSet('#sModel', 'model'); bindSet('#sLlmAuto', 'llmAuto', el => el.checked);
+bindSet('#sModel', 'model');
+bindSet('#sCloudOn', 'cloudOn', el => el.checked); bindSet('#sCloudMem', 'cloudMem', el => el.checked);
+$('#sCloudOn').addEventListener('change', brainUI);
+$('#sProv').addEventListener('change', async e => { settings.cloudProvider = e.target.value; settings.cloudModels = []; saveSettings(); fillSettings(); Vault.clear(); Cloud.key = null; Cloud.status = 'off'; cloudUI('Anbieter gewechselt: bitte den passenden Schlüssel einfügen.'); });
+$('#cloudSave').addEventListener('click', async () => {
+  const k = $('#cloudKey').value.trim();
+  if (k.length < 20) { cloudUI('Das sieht nicht nach einem vollständigen Schlüssel aus.'); return; }
+  $('#cloudSave').disabled = true; cloudUI('Prüfe Schlüssel …');
+  const prev = Cloud.key; Cloud.key = k; settings.cloudModels = [];
+  try {
+    const list = await Cloud.discover();
+    await Cloud.chat([{ role: 'user', content: 'Antworte nur mit: OK' }], false);
+    await Vault.save(k); $('#cloudKey').value = ''; settings.cloudOn = true; saveSettings(); fillSettings();
+    Cloud.status = 'ready'; cloudUI(`Verbunden · ${Cloud.p.name} · Modelle: ${list.join(', ')}. Schlüssel verschlüsselt gespeichert.`);
+  } catch (e) { Cloud.key = prev; Cloud.status = prev ? 'ready' : 'off'; cloudUI('Test fehlgeschlagen: ' + e.message); }
+  $('#cloudSave').disabled = false;
+});
+$('#cloudDel').addEventListener('click', async () => { if (await modal('Schlüssel löschen?', 'Jarvis nutzt dann nur noch Grundfunktionen und ggf. das lokale Modell.', 'Löschen')) { Vault.clear(); Cloud.key = null; Cloud.status = 'off'; cloudUI(); } }); bindSet('#sLlmAuto', 'llmAuto', el => el.checked);
 $('#sTest').addEventListener('click', () => { const s = settings.speak; settings.speak = true; speak(`${greeting()}${N()}. So klinge ich mit diesen Einstellungen.`); settings.speak = s; });
 $('#llmLoad').addEventListener('click', () => LLM.load());
 $('#llmDel').addEventListener('click', async () => { if (await modal('Modell-Download löschen?', 'Gibt Speicherplatz frei. Sie können das Modell später erneut laden.', 'Löschen')) LLM.remove(); });
@@ -1177,9 +1359,10 @@ $('#mic').addEventListener('click', () => { if (TTS) speechSynthesis.getVoices()
 let unlocked = false;
 document.addEventListener('pointerdown', () => { if (!unlocked && TTS) { unlocked = true; try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {} } }, { once: true });
 if (TTS) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
-const net = () => $('#netState').textContent = navigator.onLine ? 'online' : 'offline';
+const net = () => { $('#netState').textContent = navigator.onLine ? 'online' : 'offline'; if (typeof brainUI === 'function' && $('#llmState')) brainUI(); };
 addEventListener('online', net); addEventListener('offline', net); net();
 fillSettings(); renderMemory(); renderHelp(); llmUI();
+const cloudReady = Cloud.init();
 chat.slice(-30).forEach(m => addMsg(m.r, m.t, { noSave: true }));
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -1193,11 +1376,11 @@ if (params.get('anrede') || params.get('ort') || params.get('form')) {
   if (/^(du|sie)$/.test(params.get('form') || '')) settings.form = params.get('form');
   saveSettings(); fillSettings(); history.replaceState(null, '', location.pathname);
 }
-if (cmd) { history.replaceState(null, '', location.pathname); submit(cmd); }
+if (cmd) { history.replaceState(null, '', location.pathname); cloudReady.then(() => submit(cmd)); }
 else if (!settings.onboarded) onboard();
 else if (!chat.length) say(`${greeting()}${N()}. ${S('Ich bin bereit.', 'Ich bin bereit.')}`, { noListen: true });
 
-window.__jarvis = { handle, submit, parseWhen, parseDuration, calc, summarize, Mem, get memory() { return memory; }, settings, state };
+window.__jarvis = { Cloud, Vault, aiSystem, handle, submit, parseWhen, parseDuration, calc, summarize, Mem, get memory() { return memory; }, settings, state };
 })();
 </script>
 </body>
