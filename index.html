@@ -1,0 +1,1204 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>J.A.R.V.I.S.</title>
+<meta name="theme-color" content="#04070c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Jarvis">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#04070c;--panel:#0a121c;--panel2:#0e1926;--line:#17324a;--ink:#e8f5ff;--dim:#86a3bb;--cy:#43dcff;--bl:#1f7dff;--warn:#ffb547;--bad:#ff5d6c;--ok:#5cf0b0;
+--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(120% 60% at 50% 0%,#0b1a2b 0%,var(--bg) 60%);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,sans-serif;overflow:hidden}
+h1,h2,h3{font-family:"Chakra Petch",Inter,system-ui,sans-serif;font-weight:600;line-height:1.1;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#app{height:100dvh;display:grid;grid-template-rows:auto 1fr auto;padding:var(--st) var(--sr) 0 var(--sl)}
+header{display:flex;align-items:center;gap:12px;padding:10px 16px 6px}
+header h1{font-size:20px;letter-spacing:.06em;color:var(--cy)}
+.pill{margin-left:auto;display:flex;align-items:center;gap:8px;padding:6px 12px;border:1px solid var(--line);border-radius:99px;background:#07101acc;font-size:13px;color:var(--dim)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--cy);box-shadow:0 0 10px var(--cy)}
+.pill[data-s=listen] .dot{background:var(--ok);box-shadow:0 0 10px var(--ok)}
+.pill[data-s=think] .dot{background:var(--warn);box-shadow:0 0 10px var(--warn)}
+.pill[data-s=speak] .dot{background:#fff;box-shadow:0 0 12px var(--cy)}
+.brain{font-size:12px;color:var(--dim);padding:0 16px 4px;display:flex;gap:14px;flex-wrap:wrap}
+.brain b{color:var(--ink);font-weight:500}
+main{overflow:hidden;position:relative}
+.view{position:absolute;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
+</style>
+<div id="app">
+<div>
+<header>
+  <h1>J.A.R.V.I.S.</h1>
+  <div class="pill" id="pill" data-s="idle" role="status" aria-live="polite"><span class="dot"></span><span id="stateText">Bereit</span></div>
+</header>
+<div class="brain"><span>KI-Modell: <b id="llmState">aus</b></span><span>Netz: <b id="netState">online</b></span><span>Stimme: <b id="ttsState">–</b></span></div>
+</div>
+
+<main>
+<!-- ============ JARVIS ============ -->
+<style>
+#v-jarvis{display:grid;grid-template-rows:auto 1fr auto;overflow:hidden}
+#coreWrap{height:clamp(170px,34dvh,330px);position:relative}
+#core{width:100%;height:100%;display:block}
+#coreWrap .hint{position:absolute;left:0;right:0;bottom:4px;text-align:center;font-size:13px;color:var(--dim);min-height:20px;padding:0 20px}
+#chat{overflow-y:auto;padding:8px 14px 12px;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch}
+.msg{max-width:88%;padding:10px 14px;border-radius:16px;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.u{align-self:flex-end;background:#12365a;border:1px solid #1d4f80;border-bottom-right-radius:5px}
+.msg.j{align-self:flex-start;background:var(--panel);border:1px solid var(--line);border-bottom-left-radius:5px}
+.msg.j::before{content:"Jarvis";display:block;font:600 11px "Chakra Petch",sans-serif;color:var(--cy);margin-bottom:2px;letter-spacing:.05em}
+.msg .src{display:block;margin-top:6px;font-size:12px;color:var(--dim)}
+.msg .src a{color:var(--cy)}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;white-space:normal}
+.btn{min-height:44px;padding:10px 16px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);font-weight:500}
+.btn.p{background:linear-gradient(180deg,#2a8cff,#1565d8);border-color:#3b9bff;color:#fff}
+.btn.w{background:#3a2a0c;border-color:var(--warn);color:#ffd89a}
+.btn.d{background:#3a1117;border-color:var(--bad);color:#ffc2c8}
+.btn:disabled{opacity:.45}
+#composer{display:flex;gap:10px;align-items:center;padding:10px 14px 12px;border-top:1px solid var(--line);background:#050a11e6}
+#q{flex:1;min-height:48px;padding:12px 16px;border-radius:24px;border:1px solid var(--line);background:var(--panel);font-size:16px;outline:none}
+#q:focus{border-color:var(--cy)}
+#send{width:48px;height:48px;border-radius:50%;border:1px solid var(--line);background:var(--panel2);display:grid;place-items:center}
+#mic{width:64px;height:64px;border-radius:50%;border:2px solid var(--cy);background:radial-gradient(circle at 50% 40%,#1b5fa8,#0a2747);display:grid;place-items:center;box-shadow:0 0 24px #43dcff55;flex:none}
+#mic.on{border-color:var(--ok);box-shadow:0 0 30px #5cf0b099;background:radial-gradient(circle at 50% 40%,#1d8a66,#073325)}
+#mic svg,#send svg{width:26px;height:26px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+</style>
+<section class="view" id="v-jarvis" aria-label="Jarvis">
+  <div id="coreWrap"><canvas id="core" aria-hidden="true"></canvas><div class="hint" id="interim"></div></div>
+  <div id="chat" aria-live="polite"></div>
+  <form id="composer" autocomplete="off">
+    <input id="q" name="q" placeholder="Befehl eingeben oder sprechen …" enterkeyhint="send" aria-label="Befehl">
+    <button type="submit" id="send" aria-label="Senden"><svg viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
+    <button type="button" id="mic" aria-label="Sprechen"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+  </form>
+</section>
+
+<!-- ============ GEDÄCHTNIS ============ -->
+<style>
+.pad{padding:16px 16px 28px;max-width:760px;margin:0 auto}
+.pad h2{font-size:28px;margin:6px 0 4px}
+.lead{color:var(--dim);margin:0 0 16px;font-size:15px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:14px}
+.card h3{font-size:17px;margin-bottom:10px;color:var(--cy)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.row>*{flex:1 1 140px}
+.field{display:block;margin-bottom:12px}
+.field span{display:block;font-size:13px;color:var(--dim);margin-bottom:4px}
+.in{width:100%;min-height:46px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:#060d15;font-size:16px}
+textarea.in{min-height:80px;resize:vertical}
+.memgroup h3{font-size:14px;color:var(--dim);margin:18px 0 8px;font-family:Inter,sans-serif;font-weight:600}
+.mem{display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--panel);margin-bottom:8px}
+.mem p{margin:0;flex:1;overflow-wrap:anywhere}
+.mem small{display:block;color:var(--dim);font-size:12px;margin-top:2px}
+.mem .ib{min-width:44px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);font-size:13px;padding:0 10px}
+.empty{color:var(--dim);text-align:center;padding:24px 10px}
+.toggle{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:52px;border-bottom:1px solid var(--line)}
+.toggle:last-child{border-bottom:0}
+.toggle small{display:block;color:var(--dim);font-size:13px}
+.sw{appearance:none;-webkit-appearance:none;width:52px;height:32px;border-radius:99px;background:#22374d;position:relative;flex:none;transition:.2s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:.2s}
+.sw:checked{background:var(--bl)}.sw:checked::after{left:23px}
+.bar{height:10px;border-radius:99px;background:#0f2133;overflow:hidden;margin:10px 0 4px}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--bl),var(--cy))}
+.note{font-size:13px;color:var(--dim)}
+.warnbox{border-color:#6b4b14;background:#1a130699}
+</style>
+<section class="view hide" id="v-memory" aria-label="Gedächtnis">
+ <div class="pad">
+  <h2>Gedächtnis</h2>
+  <p class="lead">Alles, was Jarvis sich merkt. Es bleibt nur auf diesem iPhone gespeichert, und Sie können jeden Eintrag ändern oder löschen.</p>
+  <div class="card">
+    <h3>Neuer Eintrag</h3>
+    <div class="row">
+      <label class="field" style="flex:0 1 170px"><span>Kategorie</span><select id="memCat" class="in"></select></label>
+      <label class="field" style="flex:2 1 220px"><span>Inhalt</span><input id="memText" class="in" placeholder="z. B. Projekt Website: Relaunch bis März"></label>
+    </div>
+    <button class="btn p" id="memAdd" type="button">Speichern</button>
+    <p class="note">Passwörter, PINs, IBAN oder Kartendaten speichert Jarvis grundsätzlich nicht.</p>
+  </div>
+  <label class="field"><span>Durchsuchen</span><input id="memSearch" class="in" type="search" placeholder="Suchbegriff"></label>
+  <div id="memList"></div>
+  <div class="card" style="margin-top:18px">
+    <h3>Sichern und übertragen</h3>
+    <div class="row">
+      <button class="btn" id="memExport" type="button">Als Datei sichern</button>
+      <button class="btn" id="memCopy" type="button">Kopieren</button>
+      <label class="btn" style="text-align:center;display:grid;place-items:center">Datei laden<input id="memFile" type="file" accept=".json,application/json" class="hide"></label>
+    </div>
+    <label class="field" style="margin-top:12px"><span>Oder gesicherten Text hier einfügen</span><textarea id="memPaste" class="in" placeholder='[{"cat":"Projekt","text":"…"}]'></textarea></label>
+    <button class="btn" id="memImport" type="button">Einfügen und übernehmen</button>
+    <p class="note" id="memMsg"></p>
+  </div>
+  <button class="btn d" id="memWipe" type="button">Gesamtes Gedächtnis löschen</button>
+ </div>
+</section>
+
+<!-- ============ EINSTELLUNGEN ============ -->
+<section class="view hide" id="v-settings" aria-label="Einstellungen">
+ <div class="pad">
+  <h2>Einstellungen</h2>
+  <p class="lead">Wie Jarvis Sie anspricht, wie er klingt und was er darf.</p>
+  <div class="card">
+    <h3>Persönlich</h3>
+    <label class="field"><span>Anrede (z. B. „Sir“, „Andreas“, „Herr Balzer“)</span><input id="sAnrede" class="in"></label>
+    <label class="field"><span>Ansprache</span><select id="sForm" class="in"><option value="sie">Sie (förmlich)</option><option value="du">du (locker)</option></select></label>
+    <label class="field"><span>Ort für Wetter</span><input id="sCity" class="in" placeholder="z. B. Kirchhain"></label>
+  </div>
+  <div class="card">
+    <h3>Stimme</h3>
+    <label class="field"><span>Stimme</span><select id="sVoice" class="in"></select></label>
+    <div class="row">
+      <label class="field"><span>Tempo <b id="sRateV"></b></span><input id="sRate" type="range" min="0.7" max="1.4" step="0.05" style="width:100%"></label>
+      <label class="field"><span>Tonhöhe <b id="sPitchV"></b></span><input id="sPitch" type="range" min="0.6" max="1.4" step="0.05" style="width:100%"></label>
+    </div>
+    <button class="btn" id="sTest" type="button">Stimme testen</button>
+    <p class="note">Bessere Stimmen: iPhone-Einstellungen → Bedienungshilfen → Gesprochene Inhalte → Stimmen → Deutsch, dort eine „Erweitert“- oder „Premium“-Stimme laden (kostenlos). Danach erscheint sie hier.</p>
+  </div>
+  <div class="card">
+    <h3>Verhalten</h3>
+    <label class="toggle"><span>Antworten vorlesen</span><input type="checkbox" class="sw" id="sSpeak"></label>
+    <label class="toggle"><span>Gesprächsmodus<small>Nach jeder Antwort automatisch wieder zuhören</small></span><input type="checkbox" class="sw" id="sConvo"></label>
+    <label class="toggle"><span>Einfache Aktionen sofort ausführen<small>Licht, Timer, Apps. Anrufe, Nachrichten und Termine fragen immer nach.</small></span><input type="checkbox" class="sw" id="sAuto"></label>
+    <label class="toggle"><span>Apps immer über Kurzbefehl öffnen<small>Zuverlässiger, wenn ein direkter App-Link nicht reagiert</small></span><input type="checkbox" class="sw" id="sAppsSc"></label>
+  </div>
+  <div class="card">
+    <h3>Lokales KI-Modell (optional)</h3>
+    <p class="note" style="margin-top:0">Ein Open-Source-Sprachmodell läuft direkt auf Ihrem iPhone, ohne Kosten und ohne Cloud. Es braucht iOS 26 oder neuer und einen einmaligen Download im WLAN. Danach funktioniert es offline. Kleine Modelle können sich irren.</p>
+    <label class="field"><span>Modell</span><select id="sModel" class="in">
+      <option value="Qwen2.5-0.5B-Instruct-q4f16_1-MLC">Qwen 2.5 · 0,5 B – schnell, ca. 0,4 GB (empfohlen)</option>
+      <option value="Llama-3.2-1B-Instruct-q4f16_1-MLC">Llama 3.2 · 1 B – ausgewogen, ca. 0,7 GB</option>
+      <option value="Qwen2.5-1.5B-Instruct-q4f16_1-MLC">Qwen 2.5 · 1,5 B – klüger, ca. 1 GB, neuere iPhones</option>
+    </select></label>
+    <div class="bar" aria-hidden="true"><i id="llmBar"></i></div>
+    <p class="note" id="llmMsg">Nicht geladen.</p>
+    <div class="row">
+      <button class="btn p" id="llmLoad" type="button">Modell laden</button>
+      <button class="btn d" id="llmDel" type="button">Download löschen</button>
+    </div>
+    <label class="toggle" style="margin-top:8px"><span>Beim Start automatisch laden</span><input type="checkbox" class="sw" id="sLlmAuto"></label>
+  </div>
+  <div class="card">
+    <h3>Daten</h3>
+    <div class="row">
+      <button class="btn" id="chatClear" type="button">Chatverlauf löschen</button>
+      <button class="btn d" id="allWipe" type="button">Alle Daten löschen</button>
+    </div>
+    <p class="note">Jarvis speichert ausschließlich auf diesem Gerät. Das Mikrofon ist nur aktiv, während der Mikrofon-Knopf leuchtet. Die Kamera wird nie genutzt.</p>
+  </div>
+ </div>
+</section>
+
+<!-- ============ HILFE ============ -->
+<style>
+.cmds{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:10px}
+.cmd{text-align:left;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--panel);min-height:44px}
+.cmd b{display:block;font-size:13px;color:var(--cy);font-weight:600;margin-bottom:2px}
+.sc{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.sc:last-child{border-bottom:0}
+.sc p{margin:0;flex:1}
+.sc small{display:block;color:var(--dim)}
+ol.steps{padding-left:20px;margin:6px 0}
+ol.steps li{margin-bottom:6px}
+code{background:#0c1c2c;border:1px solid var(--line);padding:1px 6px;border-radius:6px;font-size:14px;overflow-wrap:anywhere}
+</style>
+<section class="view hide" id="v-help" aria-label="Hilfe">
+ <div class="pad">
+  <h2>Was Jarvis kann</h2>
+  <p class="lead">Tippen Sie auf ein Beispiel, um es auszuprobieren.</p>
+  <div class="cmds" id="cmdList"></div>
+  <h2 style="margin-top:28px">Kurzbefehle prüfen</h2>
+  <p class="lead">Für iPhone-Aktionen braucht Jarvis Apple-Kurzbefehle mit genau diesen Namen. Die Anleitung zum Anlegen finden Sie in der Installationsanleitung.</p>
+  <div class="card" id="scList"></div>
+  <div class="card warnbox">
+    <h3 style="color:var(--warn)">Ehrliche Grenzen</h3>
+    <ul style="margin:0;padding-left:20px">
+      <li>„Hey Jarvis“ als Dauer-Lauschwort geht nicht. iOS erlaubt Web-Apps kein Mithören im Hintergrund. Nutzen Sie „Hey Siri, Jarvis“ oder den Mikrofon-Knopf.</li>
+      <li>WLAN, Bluetooth, Taschenlampe, Lautstärke, Timer, Erinnerungen, Notizen und Termine laufen über Kurzbefehle. Beim Start fragt iOS eventuell kurz nach, danach tippen Sie oben links auf „◀ Safari“, um zurückzukommen.</li>
+      <li>Nachrichten und Anrufe werden nur vorbereitet. Senden bzw. Wählen bestätigen Sie selbst.</li>
+      <li>Ohne KI-Modell versteht Jarvis feste Befehle, Wetter, Wissensfragen (Wikipedia), Rechnen und Zusammenfassungen. Freie Gespräche und Planung brauchen das lokale Modell.</li>
+      <li>Falls der Mikrofon-Knopf nicht reagiert: Tippen Sie ins Textfeld und nutzen Sie das Mikrofon der iPhone-Tastatur. Das klappt immer.</li>
+    </ul>
+  </div>
+ </div>
+</section>
+</main>
+
+<style>
+nav{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);background:#050a11;padding-bottom:var(--sb)}
+nav button{background:none;border:0;padding:10px 4px 8px;min-height:56px;color:var(--dim);font-size:12px;display:grid;justify-items:center;gap:3px}
+nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav button[aria-current=page]{color:var(--cy)}
+#modal{position:fixed;inset:0;background:#000b;display:grid;place-items:center;padding:20px;z-index:20}
+#modal .card{max-width:420px;width:100%}
+#modal p{margin:0 0 16px;color:var(--dim)}
+</style>
+<nav aria-label="Bereiche">
+  <button data-v="jarvis" aria-current="page"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg>Jarvis</button>
+  <button data-v="memory"><svg viewBox="0 0 24 24"><path d="M12 4a4 4 0 0 0-4 4v1a4 4 0 0 0 0 8 4 4 0 0 0 8 0 4 4 0 0 0 0-8V8a4 4 0 0 0-4-4zM12 4v16"/></svg>Gedächtnis</button>
+  <button data-v="settings"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Einstellungen</button>
+  <button data-v="help"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h0"/></svg>Hilfe</button>
+</nav>
+</div>
+
+<div id="modal" class="hide" role="dialog" aria-modal="true"><div class="card"><h3 id="mTitle"></h3><p id="mText"></p><div class="row"><button class="btn" id="mNo" type="button">Abbrechen</button><button class="btn d" id="mYes" type="button">Bestätigen</button></div></div></div>
+
+<script>
+(() => {
+'use strict';
+/* =====================================================================
+   0. Grundlagen
+   ===================================================================== */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+};
+const K = { mem: 'jarvis.v1.memory', set: 'jarvis.v1.settings', chat: 'jarvis.v1.chat' };
+const DEF = { anrede: '', form: 'sie', city: '', voiceURI: '', rate: 1, pitch: 1, speak: true, convo: false, autoRun: true,
+  appsViaShortcut: false, model: 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC', llmAuto: false, onboarded: false };
+let settings = Object.assign({}, DEF, store.get(K.set, {}));
+let memory = store.get(K.mem, []);
+let chat = store.get(K.chat, []);
+const saveSettings = () => store.set(K.set, settings);
+const S = (sie, du) => settings.form === 'du' ? du : sie;           // förmlich / locker
+const N = () => settings.anrede ? ', ' + settings.anrede : '';       // ", Sir"
+const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+const pad2 = n => String(n).padStart(2, '0');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* =====================================================================
+   1. Gedächtnis
+   ===================================================================== */
+const CATS = ['Person', 'Einstellung', 'Projekt', 'Aufgabe', 'Ablauf', 'Kontakt', 'Sonstiges'];
+const SECRET = /(passw(o|ö)rt|kennwort|password|\bpin\b|\bpuk\b|\biban\b|\bbic\b|kreditkart|kartennummer|\btan\b|zugangsdaten|sicherheitscode|\bcvv\b|\bcvc\b|geheimzahl|api.?key|token)/i;
+const PHONE = /(\+?\d[\d \/\-]{5,}\d)/;
+const Mem = {
+  add(cat, text) {
+    text = String(text || '').trim().replace(/\s+/g, ' ');
+    if (!text) return null;
+    if (SECRET.test(text)) return 'secret';
+    const dup = memory.find(e => e.text.toLowerCase() === text.toLowerCase());
+    if (dup) return dup;
+    const e = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), cat: CATS.includes(cat) ? cat : this.guess(text), text: cap(text), t: Date.now(), u: Date.now() };
+    memory.push(e); this.save(); return e;
+  },
+  update(id, patch) {
+    const e = memory.find(x => x.id === id); if (!e) return;
+    if (patch.text !== undefined && SECRET.test(patch.text)) return 'secret';
+    Object.assign(e, patch, { u: Date.now() }); this.save(); return e;
+  },
+  remove(id) { memory = memory.filter(e => e.id !== id); this.save(); },
+  wipe() { memory = []; this.save(); },
+  save() { store.set(K.mem, memory); renderMemory(); },
+  find(q) {
+    const w = keywords(q); if (!w.length) return [];
+    return memory.map(e => ({ e, n: w.filter(x => e.text.toLowerCase().includes(x)).length })).filter(x => x.n).sort((a, b) => b.n - a.n).map(x => x.e);
+  },
+  guess(t) {
+    const l = t.toLowerCase();
+    if (PHONE.test(t) || /@\S+\.\S+/.test(t) || /nummer|telefon|handy|e-?mail/.test(l)) return 'Kontakt';
+    if (/projekt/.test(l)) return 'Projekt';
+    if (/aufgabe|muss|erledigen|nicht vergessen|bis (zum|morgen|montag|freitag)/.test(l)) return 'Aufgabe';
+    if (/bevorzug|mag |lieber|immer|nie |am liebsten|einstellung/.test(l)) return 'Einstellung';
+    if (/ablauf|routine|jeden (morgen|tag|montag)|zuerst|danach|workflow/.test(l)) return 'Ablauf';
+    if (/ich (bin|habe|arbeite|wohne)|mein(e|en)? /.test(l)) return 'Person';
+    return 'Sonstiges';
+  },
+  contact(name) {
+    const n = name.toLowerCase().replace(/^(den|die|der|meine?n?|bei)\s+/, '');
+    const hits = memory.filter(e => e.text.toLowerCase().includes(n));
+    for (const e of hits) { const m = e.text.match(PHONE); if (m) return { number: m[1].replace(/[ \/\-]/g, ''), entry: e }; }
+    for (const e of hits) { const m = e.text.match(/[\w.+-]+@[\w-]+\.[\w.]+/); if (m) return { mail: m[0], entry: e }; }
+    return null;
+  }
+};
+const STOP = new Set('der die das den dem des ein eine einen einem einer und oder aber ist sind war waren wie was wer wo wann warum mit von zu zum zur im in am an auf für über unter bei aus nach vor ich du sie er es wir ihr mein meine meinen dein mich mir dich dir sich nicht noch auch nur schon sehr mal bitte jarvis kannst können kann soll sollte würde habe hast hat haben weißt weisst alles etwas'.split(' '));
+const keywords = q => String(q).toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, ' ').split(/\s+/).filter(w => w.length > 2 && !STOP.has(w));
+
+/* =====================================================================
+   2. Zeit, Zahlen, Datum
+   ===================================================================== */
+const NUMW = { ein: 1, eins: 1, eine: 1, einen: 1, einer: 1, einem: 1, zwei: 2, drei: 3, vier: 4, 'fünf': 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10, elf: 11, 'zwölf': 12, dreizehn: 13, vierzehn: 14, 'fünfzehn': 15, zwanzig: 20, 'fünfundzwanzig': 25, 'dreißig': 30, dreissig: 30, vierzig: 40, 'fünfundvierzig': 45, 'fünfzig': 50, sechzig: 60, neunzig: 90, hundert: 100 };
+const numWordsToDigits = t => t.replace(/\b(ein|eins|eine|einen|einer|einem|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|dreizehn|vierzehn|fünfzehn|zwanzig|fünfundzwanzig|dreißig|dreissig|vierzig|fünfundvierzig|fünfzig|sechzig|neunzig|hundert)(?=\s+(sekunde|sekunden|minute|minuten|stunde|stunden|tag|tage|tagen|uhr|prozent|woche|wochen)\b)/gi, m => NUMW[m.toLowerCase()]);
+
+function parseDuration(text) {
+  let t = ' ' + numWordsToDigits(text.toLowerCase()) + ' ';
+  let s = 0, found = false;
+  if (/anderthalb\s+stunden?/.test(t)) { s += 5400; found = true; t = t.replace(/anderthalb\s+stunden?/, ' '); }
+  if (/(eine|1)\s+halbe\s+stunde/.test(t)) { s += 1800; found = true; t = t.replace(/(eine|1)\s+halbe\s+stunde/, ' '); }
+  if (/(eine|1)\s+viertelstunde/.test(t)) { s += 900; found = true; }
+  const re = /(\d+(?:[.,]\d+)?)\s*(stunden|stunde|std|h|minuten|minute|min|sekunden|sekunde|sek|s)\b/g;
+  let m;
+  while ((m = re.exec(t))) {
+    const v = parseFloat(m[1].replace(',', '.')); const u = m[2];
+    s += /^(stunde|stunden|std|h)$/.test(u) ? v * 3600 : /^(minute|minuten|min)$/.test(u) ? v * 60 : v;
+    found = true;
+  }
+  return found ? Math.round(s) : null;
+}
+const fmtDur = s => { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return [h && h + (h === 1 ? ' Stunde' : ' Stunden'), m && m + (m === 1 ? ' Minute' : ' Minuten'), x && x + (x === 1 ? ' Sekunde' : ' Sekunden')].filter(Boolean).join(' und '); };
+
+const DAYS = ['sonntag', 'montag', 'dienstag', 'mittwoch', 'donnerstag', 'freitag', 'samstag'];
+const MONTHS = ['januar', 'februar', 'märz', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'dezember'];
+/* Liest Datum/Uhrzeit aus deutschem Text. Gibt {date, hasDate, hasTime, rest} zurück. */
+function parseWhen(text, now = new Date()) {
+  let t = ' ' + numWordsToDigits(text) + ' ';
+  let day = null, hh = null, mm = 0, rel = null;
+  const cut = re => { t = t.replace(re, ' '); };
+  let m;
+  if ((m = t.match(/\s(in|nach)\s+(einer|1)\s+halben\s+stunde\b/i))) { rel = 1800e3; cut(m[0]); }
+  else if ((m = t.match(/\s(in|nach)\s+(\d+(?:[.,]\d+)?)\s+(minute|minuten|stunde|stunden|tag|tagen|woche|wochen)\b/i))) {
+    const v = parseFloat(m[2].replace(',', '.')), u = m[3].toLowerCase();
+    if (/^tag/.test(u)) { day = new Date(now); day.setDate(day.getDate() + Math.round(v)); }
+    else if (/^woche/.test(u)) { day = new Date(now); day.setDate(day.getDate() + Math.round(v * 7)); }
+    else rel = v * (/^stunde/.test(u) ? 3600e3 : 60e3);
+    cut(m[0]);
+  }
+  if (rel) { const d = new Date(now.getTime() + rel); d.setSeconds(0, 0); return { date: d, hasDate: true, hasTime: true, rest: tidy(t) }; }
+  if (!day) {
+    if ((m = t.match(/\s(am\s+)?(\d{1,2})\.\s?(\d{1,2})\.(\s?\d{2,4})?(?=\s|,|$)/i))) {
+      let y = m[4] ? parseInt(m[4]) : now.getFullYear(); if (y < 100) y += 2000;
+      day = new Date(y, parseInt(m[3]) - 1, parseInt(m[2]));
+      if (!m[4] && day < new Date(now.getFullYear(), now.getMonth(), now.getDate())) day.setFullYear(y + 1);
+      cut(m[0]);
+    } else if ((m = t.match(new RegExp('\\s(am\\s+)?(\\d{1,2})\\.?\\s+(' + MONTHS.join('|') + ')(\\s+\\d{4})?', 'i')))) {
+      const y = m[4] ? parseInt(m[4]) : now.getFullYear();
+      day = new Date(y, MONTHS.indexOf(m[3].toLowerCase()), parseInt(m[2]));
+      if (!m[4] && day < new Date(now.getFullYear(), now.getMonth(), now.getDate())) day.setFullYear(y + 1);
+      cut(m[0]);
+    } else if ((m = t.match(/\s(übermorgen)\b/i))) { day = new Date(now); day.setDate(day.getDate() + 2); cut(m[0]); }
+    else if ((m = t.match(/\s(morgen)(?!s)\b/i))) { day = new Date(now); day.setDate(day.getDate() + 1); cut(m[0]); }
+    else if ((m = t.match(/\s(heute)\b/i))) { day = new Date(now); cut(m[0]); }
+    else if ((m = t.match(new RegExp('\\s(am\\s+|nächsten\\s+|kommenden\\s+)?(' + DAYS.join('|') + ')\\b', 'i')))) {
+      const target = DAYS.indexOf(m[2].toLowerCase()); day = new Date(now);
+      const diff = (target - now.getDay() + 7) % 7;
+      day.setDate(day.getDate() + diff); day._wd = diff === 0; cut(m[0]);
+    }
+  }
+  if ((m = t.match(/\s(um\s+)?halb\s+(\d{1,2})\b(\s*uhr)?/i))) { hh = (parseInt(m[2]) + 23) % 24; mm = 30; cut(m[0]); }
+  else if ((m = t.match(/\s(um\s+)?viertel\s+nach\s+(\d{1,2})\b(\s*uhr)?/i))) { hh = parseInt(m[2]); mm = 15; cut(m[0]); }
+  else if ((m = t.match(/\s(um\s+)?viertel\s+vor\s+(\d{1,2})\b(\s*uhr)?/i))) { hh = (parseInt(m[2]) + 23) % 24; mm = 45; cut(m[0]); }
+  else if ((m = t.match(/\sum\s+(\d{1,2})(?:[:.](\d{2}))?(\s*uhr(\s+(\d{1,2}))?)?(?=\s|,|$)/i)) || (m = t.match(/\s()(\d{1,2})(?:[:.](\d{2}))?\s*uhr(\s+(\d{1,2}))?(?=\s|,|$)/i))) {
+    if (m[0].trim().startsWith('um')) { hh = parseInt(m[1]); mm = parseInt(m[2] || m[5] || 0); }
+    else { hh = parseInt(m[2]); mm = parseInt(m[3] || m[5] || 0); }
+    cut(m[0]);
+  }
+  if (hh !== null) {
+    if ((m = t.match(/\s(abends|am abend|abend|nachmittags|am nachmittag|nachmittag|nachts|in der nacht)\b/i))) { if (hh < 12) hh += 12; cut(m[0]); }
+    else if ((m = t.match(/\s(morgens|früh|vormittags|am morgen)\b/i))) cut(m[0]);
+    if (hh > 23 || mm > 59) hh = null;
+  }
+  if (!day && hh === null) return { date: null, hasDate: false, hasTime: false, rest: tidy(t) };
+  const d = new Date(day || now);
+  d.setHours(hh !== null ? hh : 9, hh !== null ? mm : 0, 0, 0);
+  if (!day && d <= now) d.setDate(d.getDate() + 1);
+  if (day && day._wd && d <= now) d.setDate(d.getDate() + 7);
+  return { date: d, hasDate: !!day, hasTime: hh !== null, rest: tidy(t) };
+}
+const VERB2 = /^(bin|habe|hab|mag|will|möchte|wohne|arbeite|trinke|esse|bevorzuge|heiße|kann|muss|soll|komme|bin|werde)$/i;
+const fixDass = t => { const w = t.trim().split(/\s+/); if (/^(ich|wir)$/i.test(w[0]) && w.length > 2 && !VERB2.test(w[1])) { const v = w.pop(); w.splice(1, 0, v); } return w.join(' '); };
+const stripLead = (t, re) => { let o; do { o = t; t = t.replace(re, ''); } while (t !== o); return t; };
+const tidy = t => t.replace(/\s+/g, ' ').replace(/\s+([,.!?])/g, '$1').trim().replace(/^[,.:;\s]+|[,.:;\s]+$/g, '');
+const fmtWhen = d => d.toLocaleString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + ' Uhr';
+const fmtShortcut = d => `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.${d.getFullYear()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+
+/* =====================================================================
+   3. Wissen aus dem Netz (kostenlos, ohne Schlüssel)
+   ===================================================================== */
+const WMO = { 0: 'klarer Himmel', 1: 'überwiegend klar', 2: 'teils bewölkt', 3: 'bedeckt', 45: 'Nebel', 48: 'Nebel mit Reif', 51: 'leichter Nieselregen', 53: 'Nieselregen', 55: 'starker Nieselregen', 56: 'gefrierender Niesel', 57: 'gefrierender Niesel', 61: 'leichter Regen', 63: 'Regen', 65: 'starker Regen', 66: 'gefrierender Regen', 67: 'gefrierender Regen', 71: 'leichter Schneefall', 73: 'Schneefall', 75: 'starker Schneefall', 77: 'Schneegriesel', 80: 'leichte Regenschauer', 81: 'Regenschauer', 82: 'heftige Regenschauer', 85: 'Schneeschauer', 86: 'starke Schneeschauer', 95: 'Gewitter', 96: 'Gewitter mit Hagel', 99: 'Gewitter mit starkem Hagel' };
+async function getJSON(url, ms = 9000) {
+  const c = new AbortController(); const id = setTimeout(() => c.abort(), ms);
+  try { const r = await fetch(url, { signal: c.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
+  finally { clearTimeout(id); }
+}
+async function weather(city, dayOffset) {
+  const g = await getJSON('https://geocoding-api.open-meteo.com/v1/search?count=1&language=de&format=json&name=' + encodeURIComponent(city));
+  if (!g.results || !g.results.length) return { error: 'notfound' };
+  const p = g.results[0];
+  const w = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${p.latitude}&longitude=${p.longitude}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=3`);
+  return { place: p.name, w, dayOffset };
+}
+function weatherText(r) {
+  const { w, place, dayOffset } = r; const d = w.daily;
+  const i = dayOffset; const lbl = ['Heute', 'Morgen', 'Übermorgen'][i];
+  const max = Math.round(d.temperature_2m_max[i]), min = Math.round(d.temperature_2m_min[i]), rain = d.precipitation_probability_max[i], desc = WMO[d.weather_code[i]] || 'wechselhaft';
+  let s = '';
+  if (i === 0 && w.current) s = `In ${place} sind es gerade ${Math.round(w.current.temperature_2m)} Grad, ${WMO[w.current.weather_code] || ''}. `;
+  s += `${lbl} in ${place}: ${desc}, ${min} bis ${max} Grad, Regenrisiko ${rain} Prozent.`;
+  if (rain >= 60) s += S(' Ich empfehle einen Schirm.', ' Nimm besser einen Schirm mit.');
+  else if (max <= 2) s += S(' Ziehen Sie sich warm an.', ' Zieh dich warm an.');
+  return s;
+}
+async function wiki(term) {
+  const s = await getJSON('https://de.wikipedia.org/w/api.php?action=query&list=search&srlimit=1&format=json&origin=*&srsearch=' + encodeURIComponent(term));
+  const hit = s.query && s.query.search && s.query.search[0]; if (!hit) return null;
+  const p = await getJSON('https://de.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(hit.title.replace(/ /g, '_')));
+  if (!p.extract) return null;
+  const sent = p.extract.replace(/\s*\([^()]*\)/g, '').match(/[^.!?]+[.!?]+/g) || [p.extract];
+  return { title: p.title, text: sent.slice(0, 3).join(' ').trim(), url: (p.content_urls && p.content_urls.mobile && p.content_urls.mobile.page) || ('https://de.wikipedia.org/wiki/' + encodeURIComponent(hit.title)) };
+}
+/* Zusammenfassung ohne KI-Modell: wichtigste Sätze nach Worthäufigkeit */
+function summarize(text, n = 3) {
+  const sents = (text.replace(/\s+/g, ' ').match(/[^.!?]+[.!?]*/g) || []).map(s => s.trim()).filter(s => s.length > 20);
+  if (sents.length <= n) return sents.join(' ') || text;
+  const freq = {}; keywords(text).forEach(w => freq[w] = (freq[w] || 0) + 1);
+  const scored = sents.map((s, i) => ({ s, i, v: keywords(s).reduce((a, w) => a + (freq[w] || 0), 0) / Math.sqrt(keywords(s).length + 1) + (i === 0 ? 1 : 0) }));
+  return scored.sort((a, b) => b.v - a.v).slice(0, n).sort((a, b) => a.i - b.i).map(x => x.s).join(' ');
+}
+function calc(expr) {
+  let e = ' ' + expr.toLowerCase() + ' ';
+  e = e.replace(/(\d+(?:[.,]\d+)?)\s*prozent\s+von\s+(\d+(?:[.,]\d+)?)/g, '($1/100*$2)')
+    .replace(/quadratwurzel aus|wurzel aus|wurzel von/g, 'sqrt ')
+    .replace(/geteilt durch|durch|:/g, '/').replace(/\bmal\b|×|x(?=\s*\d)/g, '*').replace(/\bplus\b/g, '+').replace(/\bminus\b/g, '-')
+    .replace(/\bhoch\b/g, '**').replace(/(\d),(\d)/g, '$1.$2').replace(/\s(ist|gleich|ergibt)\s/g, ' ').replace(/[?=]/g, '');
+  e = e.replace(/sqrt\s*([\d.]+|\([^)]*\))/g, 'Math.sqrt($1)');
+  const check = e.replace(/Math\.sqrt/g, '');
+  if (!/\d/.test(check) || /[^\d+\-*/().\s]/.test(check)) return null;
+  try { const v = Function('"use strict";return (' + e + ')')(); return Number.isFinite(v) ? Math.round(v * 1e8) / 1e8 : null; } catch (x) { return null; }
+}
+
+/* =====================================================================
+   4. iPhone-Aktionen (URL-Schemata + Apple Kurzbefehle)
+   ===================================================================== */
+const SC = { licht: 'Jarvis Licht', wlan: 'Jarvis WLAN', bt: 'Jarvis Bluetooth', vol: 'Jarvis Lautstärke', timer: 'Jarvis Timer', rem: 'Jarvis Erinnerung', term: 'Jarvis Termin', note: 'Jarvis Notiz', app: 'Jarvis App' };
+const scURL = (name, text) => 'shortcuts://run-shortcut?name=' + encodeURIComponent(name) + (text !== undefined ? '&input=text&text=' + encodeURIComponent(text) : '');
+const APPS = [
+  [/^safari$|^browser$|^internet$/, 'Safari', 'https://www.google.de/'],
+  [/^(karten|apple karten|maps)$/, 'Karten', 'maps://'],
+  [/^(mail|e-?mail|mails)$/, 'Mail', 'message://'],
+  [/^(nachrichten|imessage|sms)$/, 'Nachrichten', 'sms:'],
+  [/^kalender$/, 'Kalender', 'calshow://'],
+  [/^notizen$/, 'Notizen', 'mobilenotes://'],
+  [/^erinnerungen$/, 'Erinnerungen', 'x-apple-reminderkit://'],
+  [/^(musik|apple music)$/, 'Musik', 'music://'],
+  [/^(fotos|bilder|galerie)$/, 'Fotos', 'photos-redirect://'],
+  [/^kurzbefehle$/, 'Kurzbefehle', 'shortcuts://'],
+  [/^(app ?store)$/, 'App Store', 'itms-apps://'],
+  [/^podcasts?$/, 'Podcasts', 'podcasts://'],
+  [/^(bücher|books)$/, 'Bücher', 'ibooks://'],
+  [/^dateien$/, 'Dateien', 'shareddocuments://'],
+  [/^whats ?app$/, 'WhatsApp', 'whatsapp://'],
+  [/^you ?tube$/, 'YouTube', 'youtube://'],
+  [/^spotify$/, 'Spotify', 'spotify://'],
+  [/^instagram$/, 'Instagram', 'instagram://'],
+  [/^telegram$/, 'Telegram', 'tg://'],
+  [/^google maps$/, 'Google Maps', 'comgooglemaps://'],
+  [/^(teams|microsoft teams)$/, 'Teams', 'msteams://'],
+  [/^outlook$/, 'Outlook', 'ms-outlook://'],
+  [/^zoom$/, 'Zoom', 'zoomus://'],
+  [/^netflix$/, 'Netflix', 'nflx://']
+];
+const SC_APPS = { kamera: 'Kamera', einstellungen: 'Einstellungen', 'wlan einstellungen': 'Einstellungen', 'bluetooth einstellungen': 'Einstellungen', uhr: 'Uhr', wecker: 'Uhr', wetter: 'Wetter', rechner: 'Rechner', taschenrechner: 'Rechner', telefon: 'Telefon', kontakte: 'Kontakte' };
+function go(url) {
+  if (/^https?:/.test(url)) {
+    const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
+  } else { window.location.href = url; }
+}
+
+/* =====================================================================
+   5. Sprachausgabe (iOS-Stimmen, kostenlos)
+   ===================================================================== */
+const TTS = 'speechSynthesis' in window;
+let voices = [], speakQueue = [];
+function loadVoices() {
+  if (!TTS) { $('#ttsState').textContent = 'nicht verfügbar'; return; }
+  voices = speechSynthesis.getVoices().filter(v => /^de/i.test(v.lang));
+  const sel = $('#sVoice');
+  sel.innerHTML = '<option value="">Automatisch (beste deutsche Stimme)</option>' + voices.map(v => `<option value="${esc(v.voiceURI)}">${esc(v.name)} · ${esc(v.lang)}</option>`).join('');
+  sel.value = settings.voiceURI;
+  const v = pickVoice(); $('#ttsState').textContent = v ? v.name.replace(/\s*\(.*\)/, '') : 'Standard';
+}
+function pickVoice() {
+  return voices.find(v => v.voiceURI === settings.voiceURI)
+    || voices.find(v => /premium/i.test(v.name)) || voices.find(v => /enhanced|erweitert/i.test(v.name))
+    || voices.find(v => /anna|helena|martin|markus|petra|yannick/i.test(v.name)) || voices.find(v => v.lang === 'de-DE') || voices[0] || null;
+}
+const forSpeech = t => t.replace(/https?:\/\/\S+/g, '').replace(/[*_#>`]/g, '').replace(/°C/g, ' Grad').replace(/\bz\.\s?B\./g, 'zum Beispiel').replace(/\s+/g, ' ').trim();
+function speak(text, done) {
+  if (!TTS || !settings.speak || !text) { done && done(); return; }
+  speechSynthesis.cancel();
+  const parts = (forSpeech(text).match(/[^.!?]+[.!?]*/g) || [text]).reduce((a, s) => { if (a.length && (a[a.length - 1] + s).length < 180) a[a.length - 1] += s; else a.push(s); return a; }, []);
+  speakQueue = parts.slice();
+  const next = () => {
+    const p = speakQueue.shift();
+    if (!p) { setState('idle'); done && done(); return; }
+    const u = new SpeechSynthesisUtterance(p.trim());
+    u.lang = 'de-DE'; const v = pickVoice(); if (v) u.voice = v;
+    u.rate = settings.rate; u.pitch = settings.pitch;
+    u.onstart = () => { setState('speak'); core.kick(.8); };
+    u.onboundary = () => core.kick(.55);
+    u.onend = next; u.onerror = () => { speakQueue = []; setState('idle'); done && done(); };
+    speechSynthesis.speak(u);
+  };
+  next();
+}
+function stopSpeaking() { if (TTS) { speakQueue = []; speechSynthesis.cancel(); } if (state.s === 'speak') setState('idle'); }
+
+/* =====================================================================
+   6. Spracherkennung (Apple-Diktat über Safari, kostenlos)
+   ===================================================================== */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, listening = false;
+function startListening() {
+  if (listening) { stopListening(); return; }
+  stopSpeaking();
+  if (!SR) { micFallback('Spracherkennung wird hier nicht unterstützt.'); return; }
+  let finalText = '', failed = false;
+  try {
+    rec = new SR(); rec.lang = 'de-DE'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+  } catch (e) { micFallback('Spracherkennung konnte nicht starten.'); return; }
+  rec.onresult = e => {
+    let inter = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) finalText += r[0].transcript; else inter += r[0].transcript; }
+    $('#interim').textContent = (finalText + inter).trim(); core.kick(.7);
+  };
+  rec.onsoundstart = () => core.kick(.5);
+  rec.onerror = e => {
+    failed = true;
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') micFallback('Mikrofon ist nicht freigegeben.');
+    else if (e.error === 'no-speech') $('#interim').textContent = 'Ich habe nichts gehört.';
+    else if (e.error !== 'aborted') $('#interim').textContent = 'Spracherkennung: ' + e.error;
+  };
+  rec.onend = () => {
+    listening = false; $('#mic').classList.remove('on'); $('#mic').setAttribute('aria-label', 'Sprechen');
+    if (state.s === 'listen') setState('idle');
+    const t = finalText.trim() || (!failed ? $('#interim').textContent.trim() : '');
+    if (t && !failed) { $('#interim').textContent = ''; submit(t); }
+  };
+  try { rec.start(); listening = true; $('#mic').classList.add('on'); $('#mic').setAttribute('aria-label', 'Zuhören beenden'); $('#interim').textContent = 'Ich höre …'; setState('listen'); }
+  catch (e) { micFallback('Spracherkennung konnte nicht starten.'); }
+}
+function stopListening() { try { rec && rec.stop(); } catch (e) {} }
+function micFallback(why) {
+  listening = false; $('#mic').classList.remove('on'); setState('idle');
+  $('#interim').textContent = why + ' Tippen Sie ins Textfeld und nutzen Sie das Mikrofon der Tastatur.';
+  $('#q').focus();
+}
+
+/* =====================================================================
+   7. Lokales KI-Modell (WebLLM, Open Source, läuft auf dem iPhone)
+   ===================================================================== */
+const WEBLLM = 'https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.89/+esm';
+const LLM = {
+  engine: null, status: 'off', lib: null, id: null,
+  async resolveId() {
+    if (!navigator.gpu) throw new Error('Dieses Gerät bzw. diese iOS-Version bietet kein WebGPU (nötig ab iOS 26).');
+    const ad = await navigator.gpu.requestAdapter(); if (!ad) throw new Error('Kein Grafikprozessor-Zugriff (WebGPU) verfügbar.');
+    return ad.features.has('shader-f16') ? settings.model : settings.model.replace('q4f16_1', 'q4f32_1');
+  },
+  async load() {
+    if (this.status === 'loading') return;
+    this.status = 'loading'; llmUI();
+    try {
+      const id = await this.resolveId();
+      this.lib = this.lib || await import(WEBLLM);
+      if (this.engine) { try { await this.engine.unload(); } catch (e) {} }
+      this.engine = await this.lib.CreateMLCEngine(id, { initProgressCallback: p => llmUI(p) });
+      this.id = id; this.status = 'ready';
+    } catch (e) { this.status = 'error'; this.err = e.message || String(e); this.engine = null; }
+    llmUI();
+  },
+  async remove() {
+    try { const id = this.id || settings.model; this.lib = this.lib || await import(WEBLLM); if (this.engine) await this.engine.unload(); this.engine = null; this.status = 'off'; await this.lib.deleteModelAllInfoInCache(id); await this.lib.deleteModelAllInfoInCache(id.replace('q4f16_1', 'q4f32_1')).catch(() => {}); }
+    catch (e) {}
+    llmUI('Download gelöscht.');
+  },
+  async ask(user, onToken) {
+    const facts = memory.slice(-30).map(e => `- ${e.cat}: ${e.text}`).join('\n') || '- (noch nichts gespeichert)';
+    const sys = `Du bist J.A.R.V.I.S., ein höflicher, präziser und leicht trockener persönlicher Assistent auf einem iPhone. Antworte immer auf Deutsch, klar und knapp (höchstens 5 Sätze, Listen nur wenn nötig). ` +
+      (settings.form === 'du' ? 'Duze den Nutzer. ' : 'Sieze den Nutzer. ') + (settings.anrede ? `Sprich ihn als „${settings.anrede}“ an. ` : '') +
+      `Heute ist ${new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}, ${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr. ` +
+      `Wenn du etwas nicht sicher weißt, sag das offen. Behaupte nie, eine Aktion auf dem Telefon ausgeführt zu haben. Bekannte Fakten über den Nutzer:\n${facts}`;
+    const hist = chat.slice(-9, -1).map(m => ({ role: m.r === 'u' ? 'user' : 'assistant', content: m.t }));
+    const stream = await this.engine.chat.completions.create({ messages: [{ role: 'system', content: sys }, ...hist, { role: 'user', content: user }], stream: true, temperature: 0.6, max_tokens: 450 });
+    let out = '';
+    for await (const c of stream) { out += (c.choices[0] && c.choices[0].delta && c.choices[0].delta.content) || ''; onToken(out); core.kick(.15); }
+    return out.trim();
+  }
+};
+function llmUI(p) {
+  const st = LLM.status;
+  $('#llmState').textContent = { off: 'aus', loading: 'lädt …', ready: 'bereit', error: 'Fehler' }[st];
+  $('#llmLoad').disabled = st === 'loading';
+  $('#llmLoad').textContent = st === 'ready' ? 'Neu laden' : 'Modell laden';
+  if (typeof p === 'object' && p) {
+    $('#llmBar').style.width = Math.round((p.progress || 0) * 100) + '%';
+    $('#llmMsg').textContent = (p.text || '').replace(/Fetching param cache/i, 'Lade Modell').replace(/Loading model from cache/i, 'Lade aus Speicher').slice(0, 160);
+  } else if (typeof p === 'string') $('#llmMsg').textContent = p;
+  else if (st === 'ready') { $('#llmBar').style.width = '100%'; $('#llmMsg').textContent = 'Bereit: ' + LLM.id + '. Läuft komplett auf diesem Gerät.'; }
+  else if (st === 'error') $('#llmMsg').textContent = 'Konnte nicht laden: ' + LLM.err;
+  else if (st === 'off') { $('#llmBar').style.width = '0'; }
+}
+
+/* =====================================================================
+   8. Oberfläche: Status, Chat, Aktionen
+   ===================================================================== */
+const state = { s: 'idle', pending: null };
+const STATE_TXT = { idle: 'Bereit', listen: 'Höre zu', think: 'Verarbeite', speak: 'Spreche' };
+function setState(s) { state.s = s; core.state = s; $('#pill').dataset.s = s; $('#stateText').textContent = STATE_TXT[s]; }
+
+function addMsg(r, t, extra) {
+  const el = document.createElement('div'); el.className = 'msg ' + r; el.textContent = t;
+  if (extra && extra.src) { const s = document.createElement('span'); s.className = 'src'; s.innerHTML = 'Quelle: <a href="' + esc(extra.src.url) + '" target="_blank" rel="noopener">' + esc(extra.src.title) + '</a>'; el.appendChild(s); }
+  if (extra && extra.actions && extra.actions.length) {
+    const box = document.createElement('div'); box.className = 'acts';
+    extra.actions.forEach(a => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ' + (a.kind || ''); b.textContent = a.label;
+      b.addEventListener('click', () => { if (a.once !== false) box.querySelectorAll('button').forEach(x => x.disabled = true); a.run(); });
+      box.appendChild(b);
+    });
+    el.appendChild(box);
+  }
+  $('#chat').appendChild(el); $('#chat').scrollTop = $('#chat').scrollHeight;
+  if (!(extra && extra.noSave)) { chat.push({ r, t, ts: Date.now() }); if (chat.length > 120) chat = chat.slice(-120); store.set(K.chat, chat); }
+  return el;
+}
+function say(text, extra = {}) {
+  const el = addMsg('j', text, extra);
+  speak(extra.speak || text, () => { if (settings.convo && !extra.noListen && document.visibilityState === 'visible' && !state.pending?.confirm) setTimeout(() => { try { startListening(); } catch (e) {} }, 350); });
+  return el;
+}
+/* Eine iPhone-Aktion anbieten. Einfache Aktionen laufen sofort (wenn erlaubt), wichtige immer erst nach Bestätigung. */
+function offer(text, { url, label = 'Ausführen', critical = false, after = '' }) {
+  const run = () => { go(url); if (after) setTimeout(() => addMsg('j', after, { noSave: true }), 600); };
+  if (critical) {
+    state.pending = { confirm: true, yes: run, label };
+    say(text, { actions: [{ label, kind: 'w', run: () => { state.pending = null; run(); } }, { label: 'Abbrechen', run: () => { state.pending = null; say('Abgebrochen.'); } }] });
+  } else {
+    say(text, { actions: [{ label, kind: 'p', run, once: false }] });
+    if (settings.autoRun) setTimeout(run, 900);
+  }
+}
+
+/* =====================================================================
+   9. Das Gehirn: versteht Befehle, stellt Rückfragen, merkt sich Kontext
+   ===================================================================== */
+const YES = /^(ja|jo|jep|klar|genau|ok|okay|mach( das)?|bitte|gerne|bestätig\w*|richtig|los)\b/;
+const NO = /^(nein|nö|nee|abbrechen|stopp?|lieber nicht|nicht)\b/;
+function greeting() { const h = new Date().getHours(); return h < 5 ? 'Guten Abend' : h < 11 ? 'Guten Morgen' : h < 18 ? 'Guten Tag' : 'Guten Abend'; }
+const JOKES = ['Ich habe versucht, einen Witz über Akkus zu erzählen. Er hatte keine Energie mehr.', 'Warum gehen Smartphones nie in die Sauna? Sie haben Angst vor dem Hitzeschutz-Modus.', 'Mein letzter Witz über WLAN hatte leider keine Verbindung zum Publikum.', 'Ich würde Ihnen einen Witz über Kurzbefehle erzählen, aber er ist zu kurz.', 'Was macht ein Pirat am Computer? Er drückt die Enter-Taste. Arrr.'];
+
+async function submit(raw) {
+  raw = String(raw || '').trim(); if (!raw) return;
+  addMsg('u', raw);
+  setState('think'); core.kick(.4);
+  try { await handle(raw); }
+  catch (e) { say('Da ist etwas schiefgegangen: ' + (e.message || e) + '. ' + S('Bitte versuchen Sie es noch einmal.', 'Versuch es bitte noch einmal.')); }
+  if (state.s === 'think') setState('idle');
+}
+
+async function handle(raw) {
+  const text = raw.replace(/^(hey|hallo|okay|ok|hi)?\s*jarvis[\s,!.:]*/i, '').trim() || raw;
+  const q = text.toLowerCase().replace(/[?!.]+$/, '').replace(/\s+/g, ' ').trim();
+  let m;
+
+  /* --- Stopp --- */
+  if (/^(stopp?|abbrechen|ruhe|sei still|halt|schweig)$/.test(q)) { state.pending = null; stopSpeaking(); setState('idle'); addMsg('j', 'In Ordnung.'); return; }
+
+  /* --- Offene Rückfrage oder Bestätigung --- */
+  if (state.pending) {
+    const p = state.pending;
+    if (p.confirm) {
+      if (YES.test(q)) { state.pending = null; if (!p.quiet) say('Wird ausgeführt.', { noListen: true }); p.yes(); return; }
+      if (NO.test(q)) { state.pending = null; say('Abgebrochen.'); return; }
+      state.pending = null;
+    } else if (p.ask) {
+      if (NO.test(q) && q.split(' ').length < 3) { state.pending = null; say('Gut, dann lassen wir das.'); return; }
+      state.pending = null; return p.ask(text, q);
+    }
+  }
+
+  /* --- Erste Begegnung --- */
+  if (!settings.anrede && !settings.onboarded && /^(hallo|hi|hey|guten (morgen|tag|abend)|servus|moin)\b/.test(q)) return onboard();
+
+  /* --- Smalltalk --- */
+  if (/^(hallo|hi|hey|servus|moin|guten (morgen|tag|abend))\b/.test(q) && q.split(' ').length <= 4) return say(`${greeting()}${N()}. ${S('Womit kann ich Ihnen helfen?', 'Was kann ich für dich tun?')}`);
+  if (/^(danke|vielen dank|dankeschön|super danke|perfekt danke)/.test(q)) return say(S(`Sehr gern${N()}.`, `Gern geschehen${N()}.`));
+  if (/wie geht('?s| es) (dir|ihnen)/.test(q)) return say(S('Alle Systeme laufen einwandfrei. Und bei Ihnen?', 'Alle Systeme laufen einwandfrei. Und bei dir?'));
+  if (/wer bist du|was bist du|stell dich vor/.test(q)) return say(`Ich bin J.A.R.V.I.S., ${S('Ihr', 'dein')} persönlicher Assistent. Ich laufe vollständig auf diesem iPhone, merke mir, was ${S('Sie mir sagen', 'du mir sagst')}, und steuere über Kurzbefehle Licht, Timer, Erinnerungen, Notizen, Termine und Apps.`);
+  if (/witz/.test(q)) return say(settings.form === 'du' ? JOKES[Math.floor(Math.random() * JOKES.length)].replace('Ihnen', 'dir') : JOKES[Math.floor(Math.random() * JOKES.length)]);
+  if (/^(hilfe|was kannst du|was kann ich (dich )?fragen|befehle)/.test(q)) return say(`Ich kann zum Beispiel: Apps und Webseiten öffnen, die Taschenlampe schalten, Timer stellen, Erinnerungen, Notizen und Termine anlegen, Nachrichten und Anrufe vorbereiten, das Wetter prüfen, rechnen, Wissensfragen beantworten, Texte zusammenfassen und mir Dinge merken. Unter „Hilfe“ unten finden ${S('Sie', 'du')} Beispiele zum Antippen.`);
+
+  /* --- Anrede & Ansprache --- */
+  if ((m = text.match(/^(?:nenn(?:e)?\s+mich|sprich\s+mich\s+(?:mit|als)|ich\s+hei(?:ß|ss)e|mein\s+name\s+ist)\s+(.+?)(?:\s+an)?$/i))) {
+    const name = m[1].replace(/[.!]$/, '').trim(); settings.anrede = cap(name); settings.onboarded = true; saveSettings(); fillSettings();
+    return say(S(`Sehr wohl. Ab jetzt nenne ich Sie ${settings.anrede}.`, `Alles klar, ${settings.anrede}.`));
+  }
+  if (/(du kannst mich duzen|duz mich|lass uns du sagen|sag du zu mir)/.test(q)) { settings.form = 'du'; saveSettings(); fillSettings(); return say('Gerne, dann duzen wir uns.'); }
+  if (/(sieze mich|sag sie zu mir|bitte förmlich)/.test(q)) { settings.form = 'sie'; saveSettings(); fillSettings(); return say('Selbstverständlich. Ich sieze Sie ab sofort.'); }
+  if (/^wie hei(ß|ss)e ich|wie ist mein name/.test(q)) return say(settings.anrede ? `${S('Sie möchten', 'Du möchtest')} ${settings.anrede} genannt werden.` : S('Das haben Sie mir noch nicht verraten. Wie darf ich Sie nennen?', 'Das hast du mir noch nicht verraten. Wie soll ich dich nennen?'));
+
+  /* --- Gedächtnis --- */
+  if (/was (weißt|weisst) du (alles )?über mich|was hast du dir gemerkt|was du dir gemerkt hast|zeig (mir )?(dein|das) gedächtnis/.test(q)) {
+    if (!memory.length && !settings.anrede) return say(S('Ich habe mir noch nichts gemerkt. Sagen Sie zum Beispiel: „Merke dir, dass ich Kaffee schwarz trinke.“', 'Ich habe mir noch nichts gemerkt. Sag zum Beispiel: „Merke dir, dass ich Kaffee schwarz trinke.“'));
+    const lines = memory.slice(-12).map(e => `• ${e.text}`).join('\n');
+    return say(`Folgendes habe ich gespeichert${settings.anrede ? ` (Anrede: ${settings.anrede})` : ''}:\n${lines}${memory.length > 12 ? `\n… und ${memory.length - 12} weitere im Gedächtnis-Bereich.` : ''}`, { speak: `Ich habe ${memory.length} Einträge gespeichert. ${memory.slice(-3).map(e => e.text).join('. ')}`, actions: [{ label: 'Gedächtnis öffnen', run: () => show('memory') }] });
+  }
+  if ((m = text.match(/^(?:merk(?:e)?\s+(?:dir|es\s+dir)|speicher(?:e)?|notier(?:e)?\s+dir)[\s,:]*(?:bitte[\s,]*)?(?:dass\s+)?(.+)$/i))) {
+    let fact = m[1].trim().replace(/[.!]$/, '');
+    if (/^dass\s/i.test(m[0].replace(/^\S+\s+\S+[\s,:]*/, '')) || /^ich\s/i.test(fact)) {
+      const w = fact.split(/\s+/);
+      if (/^(ich|wir)$/i.test(w[0]) && w.length > 2 && !/^(bin|habe|hab|mag|will|möchte|wohne|arbeite|trinke|esse|bevorzuge|heiße|kann|muss|soll)$/i.test(w[1])) { const verb = w.pop(); w.splice(1, 0, verb); fact = w.join(' '); }
+    }
+    const r = Mem.add(null, fact);
+    if (r === 'secret') return say(S('Passwörter, PINs und Kontodaten speichere ich grundsätzlich nicht. Dafür ist der iCloud-Schlüsselbund bzw. die Passwörter-App von Apple der sichere Ort.', 'Passwörter, PINs und Kontodaten speichere ich grundsätzlich nicht. Dafür ist die Passwörter-App von Apple der sichere Ort.'));
+    if (!r) return say(S('Was soll ich mir merken?', 'Was soll ich mir merken?'));
+    return say(`Gemerkt (${r.cat}): ${r.text}`, { speak: 'Gemerkt.' });
+  }
+  if ((m = text.match(/^(?:ich\s+wohne\s+in|mein\s+wohnort\s+ist)\s+(.+)$/i))) {
+    settings.city = cap(m[1].replace(/[.!]$/, '').trim()); saveSettings(); fillSettings(); Mem.add('Person', 'Wohnort: ' + settings.city);
+    return say(`Notiert: ${settings.city}. Das Wetter frage ich ab jetzt dort ab.`);
+  }
+  if ((m = q.match(/^vergiss\s+(.+)$/))) {
+    const what = m[1].replace(/^(bitte\s+)?(dass|das mit|alles über)\s+/, '');
+    if (/^alles$|^alles was du (über mich )?weißt$/.test(what)) {
+      state.pending = { confirm: true, quiet: true, yes: () => { Mem.wipe(); say('Erledigt. Mein Gedächtnis ist leer.'); } };
+      return say(`Soll ich wirklich alle ${memory.length} Einträge löschen? Das lässt sich nicht rückgängig machen.`, { actions: [{ label: 'Alles löschen', kind: 'd', run: () => { state.pending = null; Mem.wipe(); say('Erledigt. Mein Gedächtnis ist leer.'); } }, { label: 'Abbrechen', run: () => { state.pending = null; say('Nichts gelöscht.'); } }] });
+    }
+    const hits = Mem.find(what);
+    if (!hits.length) return say(`Zu „${what}“ habe ich nichts gespeichert.`);
+    const e = hits[0];
+    state.pending = { confirm: true, quiet: true, yes: () => { Mem.remove(e.id); say('Gelöscht.'); } };
+    return say(`Diesen Eintrag löschen?\n„${e.text}“`, { speak: 'Soll ich diesen Eintrag löschen? ' + e.text, actions: [{ label: 'Löschen', kind: 'd', run: () => { state.pending = null; Mem.remove(e.id); say('Gelöscht.'); } }, { label: 'Behalten', run: () => { state.pending = null; say('Bleibt gespeichert.'); } }] });
+  }
+
+  /* --- Uhrzeit, Datum, Rechnen --- */
+  if (/wie spät|wieviel uhr|wie viel uhr|uhrzeit/.test(q)) return say(`Es ist ${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr.`);
+  if (/welcher tag|welches datum|den wievielten|der wievielte|welchen tag haben/.test(q)) return say(`Heute ist ${new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}.`);
+  if ((m = q.match(/^(?:was ist|was sind|wieviel ist|wie viel ist|wie viel sind|rechne|berechne|was ergibt)\s+(.+)$/)) && /\d/.test(m[1])) {
+    const v = calc(m[1]); if (v !== null) return say(`Das ergibt ${String(v).replace('.', ',')}.`);
+  }
+
+  /* --- Wetter --- */
+  if (/wetter|regnet es|wird es regnen|regen|schnee|temperatur|wie warm|wie kalt|brauche ich (einen )?schirm/.test(q)) {
+    const off = /übermorgen/.test(q) ? 2 : /morgen/.test(q) ? 1 : 0;
+    m = text.match(/\b(?:in|für|bei)\s+([A-ZÄÖÜa-zäöüß][\wäöüÄÖÜß.\- ]*?)(?:\s+(?:heute|morgen|übermorgen|aus|sein|werden))?[?.!]*$/i);
+    let city = m && !/^(der|die|den|dem|nächsten|zukunft)$/i.test(m[1]) ? cap(m[1].trim()) : settings.city;
+    const doIt = async c => {
+      setState('think'); $('#interim').textContent = 'Ich prüfe die Wettervorhersage …';
+      try {
+        const r = await weather(c, off); $('#interim').textContent = '';
+        if (r.error) return say(`Einen Ort namens „${c}“ finde ich nicht. ${S('Versuchen Sie', 'Versuch')} es mit einer größeren Stadt in der Nähe.`);
+        return say(weatherText(r));
+      } catch (e) { $('#interim').textContent = ''; return say('Die Wetterdaten sind gerade nicht erreichbar. ' + S('Bitte prüfen Sie Ihre', 'Bitte prüf deine') + ' Internetverbindung.'); }
+    };
+    if (city) return doIt(city);
+    state.pending = { ask: async t => { const c = cap(t.replace(/^(in|für)\s+/i, '').replace(/[.!?]$/, '').trim()); settings.city = c; saveSettings(); fillSettings(); return doIt(c); } };
+    return say(S('Für welchen Ort? Ich merke mir den Ort für das nächste Mal.', 'Für welchen Ort? Ich merke ihn mir fürs nächste Mal.'));
+  }
+
+  /* --- Taschenlampe, WLAN, Bluetooth, Lautstärke --- */
+  if (/taschenlampe|\blicht\b|lampe/.test(q) && !/licht(geschwindigkeit|jahr)/.test(q)) {
+    const on = !/\b(aus|ausschalten|ausmachen|abschalten|off)\b/.test(q);
+    return offer(on ? 'Natürlich. Taschenlampe an.' : 'Taschenlampe aus.', { url: scURL(SC.licht, on ? 'an' : 'aus'), label: on ? 'Licht an' : 'Licht aus' });
+  }
+  if (/\b(wlan|wifi|wi-fi|w-lan)\b/.test(q) && /\b(an|ein|aus|einschalten|ausschalten|aktivieren|deaktivieren|anmachen|ausmachen)\b/.test(q)) {
+    const off = /\b(aus|ausschalten|deaktivieren|ausmachen)\b/.test(q);
+    return offer(off ? 'WLAN ausschalten?' : 'WLAN wird eingeschaltet.', { url: scURL(SC.wlan, off ? 'aus' : 'an'), label: off ? 'WLAN aus' : 'WLAN an', critical: off });
+  }
+  if (/bluetooth/.test(q) && /\b(an|ein|aus|einschalten|ausschalten|aktivieren|deaktivieren|anmachen|ausmachen)\b/.test(q)) {
+    const off = /\b(aus|ausschalten|deaktivieren|ausmachen)\b/.test(q);
+    return offer(off ? 'Bluetooth ausschalten?' : 'Bluetooth wird eingeschaltet.', { url: scURL(SC.bt, off ? 'aus' : 'an'), label: off ? 'Bluetooth aus' : 'Bluetooth an', critical: off });
+  }
+  if (/lautstärke|lauter|leiser|stumm/.test(q)) {
+    const setVol = v => offer(`Lautstärke auf ${v} Prozent.`, { url: scURL(SC.vol, String(v)), label: `Lautstärke ${v} %` });
+    if (/stumm|ton aus/.test(q)) return setVol(0);
+    if ((m = numWordsToDigits(q).match(/(\d{1,3})\s*(%|prozent)?/))) return setVol(Math.max(0, Math.min(100, parseInt(m[1]))));
+    if (/maximal|voll|ganz laut/.test(q)) return setVol(100);
+    state.pending = { ask: (t, l) => { const n = parseInt(numWordsToDigits(l + ' prozent').match(/\d+/)?.[0]); if (isNaN(n)) return say('Das habe ich nicht verstanden. Abgebrochen.'); return setVol(Math.max(0, Math.min(100, n))); } };
+    return say(S('Auf wie viel Prozent soll ich die Lautstärke stellen?', 'Auf wie viel Prozent soll ich stellen?'));
+  }
+
+  /* --- Timer --- */
+  if (/\btimer\b|stoppuhr|countdown|weck mich in|erinnere mich in \d+ ?(min|sek)/.test(q) && !/erinner.*(an|daran|dass)/.test(q)) {
+    const setT = s => offer(`Timer für ${fmtDur(s)} wird gestartet.`, { url: scURL(SC.timer, String(s)), label: `Timer ${fmtDur(s)}` });
+    const s = parseDuration(q);
+    if (s) return setT(s);
+    state.pending = { ask: (t, l) => { const x = parseDuration(l.match(/[a-z]/) ? l : l + ' minuten'); return x ? setT(x) : say('Die Dauer habe ich nicht verstanden.'); } };
+    return say('Für wie lange?');
+  }
+
+  /* --- Erinnerung --- */
+  if (/erinner|erinnerung/.test(q)) {
+    const make = (title, w) => {
+      title = cap(stripLead(title, /^(mich|bitte|daran|dass|an|zu|eine|erinnerung)(?:[\s,:]+|$)/i).replace(/[.!]$/, '').trim());
+      if (!title) { state.pending = { ask: t => make(t, w || parseWhen(t)) }; return say(S('Woran soll ich Sie erinnern?', 'Woran soll ich dich erinnern?')); }
+      const when = w && w.date ? w.date : null;
+      const payload = title + '\n' + (when ? fmtShortcut(when) : 'keine');
+      return offer(when ? `Erinnerung „${title}“ für ${fmtWhen(when)}${w.hasTime ? '' : ' (keine Uhrzeit genannt, daher 9 Uhr)'}.` : `Erinnerung „${title}“ ohne Termin.`, { url: scURL(SC.rem, payload), label: 'Erinnerung anlegen' });
+    };
+    const body = text.replace(/^.*?(erinnere|erinner|erinnerung)\w*\s*/i, '');
+    const w = parseWhen(body);
+    return make(w.rest, w);
+  }
+
+  /* --- Termin --- */
+  if (/\btermin\b|kalendereintrag|im kalender eintragen|meeting|besprechung/.test(q) && !/^(öffne|zeig)/.test(q)) {
+    const make = (title, w) => {
+      title = cap(stripLead(title, /^(trag(e)?|lege?|erstelle?|mach|einen|neuen|termin|kalendereintrag|ein|an|bitte|für|zum|zur|mit dem titel|im kalender)(?:[\s,:]+|$)/i).replace(/\s+(ein|an|eintragen|anlegen)$/i, '').replace(/[.!]$/, '').trim());
+      if (!title) { state.pending = { ask: t => make(t, w) }; return say('Wie soll der Termin heißen?'); }
+      if (!w || !w.hasTime) { state.pending = { ask: t => { const w2 = parseWhen((w && w.hasDate ? '' : '') + t, w && w.hasDate ? w.date : new Date()); if (w && w.hasDate && w2.hasTime && !w2.hasDate) { w2.date.setFullYear(w.date.getFullYear(), w.date.getMonth(), w.date.getDate()); } return w2.date ? make(title, w2) : say('Das Datum habe ich nicht verstanden. Abgebrochen.'); } }; return say(`Wann ist „${title}“? Zum Beispiel: morgen um 14 Uhr.`); }
+      return offer(`Termin „${title}“ am ${fmtWhen(w.date)}, eine Stunde lang. Soll ich ihn eintragen?`, { url: scURL(SC.term, title + '\n' + fmtShortcut(w.date)), label: 'Termin eintragen', critical: true });
+    };
+    const w = parseWhen(text);
+    return make(w.rest, w);
+  }
+
+  /* --- Notiz & Diktat --- */
+  if ((m = text.match(/^(?:neue\s+notiz|notiz|notiere|notier|schreib(?:e)?\s+(?:mir\s+)?auf)[\s,:]*(?:dass\s+)?(.*)$/i))) {
+    const mk = t => offer(`Notiz angelegt: „${cap(t)}“`, { url: scURL(SC.note, cap(t)), label: 'Notiz speichern' });
+    if (m[1].trim()) return mk(m[1].trim());
+    state.pending = { ask: t => mk(t) };
+    return say('Was soll in der Notiz stehen?');
+  }
+  if (/^(diktat|diktiere|diktieren|text diktieren|ich (möchte|will) (etwas )?diktieren)/.test(q)) {
+    state.pending = { ask: t => say(`Diktat:\n„${t}“`, { speak: S('Was soll ich damit machen?', 'Was soll ich damit machen?'), actions: [
+      { label: 'Kopieren', kind: 'p', once: false, run: () => navigator.clipboard.writeText(t).then(() => addMsg('j', 'In die Zwischenablage kopiert.', { noSave: true })).catch(() => addMsg('j', 'Kopieren wurde von iOS blockiert.', { noSave: true })) },
+      { label: 'Als Notiz', once: false, run: () => go(scURL(SC.note, t)) },
+      { label: 'Als Nachricht', once: false, run: () => go('sms:&body=' + encodeURIComponent(t)) }] }) };
+    return say(S('Ich höre. Sprechen Sie Ihren Text.', 'Ich höre. Sprich deinen Text.'));
+  }
+
+  /* --- Nachricht, Anruf, Mail --- */
+  if ((m = text.match(/^(?:(?:schreib(?:e)?|schick(?:e)?|sende)\s+(?:eine\s+)?(?:nachricht|sms|imessage)?\s*|(?:nachricht|sms)\s+)an\s+(.*)$/i))) {
+    let rest = m[1].trim(), who, body;
+    if (rest.includes(':')) { who = rest.slice(0, rest.indexOf(':')); body = rest.slice(rest.indexOf(':') + 1); }
+    else { const w = rest.split(/\s+/); const n = /^(herrn?|frau|dr\.?|onkel|tante|oma|opa)$/i.test(w[0]) ? 2 : 1; who = w.slice(0, n).join(' '); body = w.slice(n).join(' ').replace(/^,\s*/, ''); if (/^dass\s/i.test(body)) body = fixDass(body.slice(5)); }
+    return prepMessage(who.replace(/,$/, ''), body);
+  }
+  if ((m = text.match(/^(?:ruf(?:e)?)\s+(.+?)\s+an$/i)) || (m = text.match(/^(?:anrufen|telefoniere\s+mit|wähle)\s+(.+)$/i))) {
+    const who = m[1].replace(/[.!]$/, '').trim();
+    const call = (num, label) => offer(`${label} anrufen (${num})?`, { url: 'tel:' + num, label: 'Anrufen', critical: true });
+    if (/^\+?[\d \/\-]{5,}$/.test(who)) return call(who.replace(/[ \/\-]/g, ''), 'Nummer');
+    const c = Mem.contact(who);
+    if (c && c.number) return call(c.number, cap(who));
+    state.pending = { ask: t => { const n = t.match(PHONE); if (!n) return say('Das war keine Telefonnummer. Abgebrochen.'); Mem.add('Kontakt', `${cap(who)}: ${n[1]}`); return call(n[1].replace(/[ \/\-]/g, ''), cap(who)); } };
+    return say(`Die Nummer von ${cap(who)} kenne ich noch nicht. Wie lautet sie? Ich merke sie mir dann.`);
+  }
+  if ((m = text.match(/^(?:schreib(?:e)?|schick(?:e)?|sende)\s+(?:eine\s+)?e-?mail\s+an\s+(\S+)[\s:,]*(.*)$/i))) {
+    const c = Mem.contact(m[1]); const to = c && c.mail ? c.mail : (/@/.test(m[1]) ? m[1] : '');
+    return offer(`E-Mail an ${to || cap(m[1])} vorbereiten${m[2] ? ': „' + m[2] + '“' : ''}? ${to ? '' : 'Die Adresse kenne ich nicht, ' + S('Sie tragen sie in Mail ein.', 'du trägst sie in Mail ein.')}`, { url: 'mailto:' + encodeURIComponent(to) + '?body=' + encodeURIComponent(m[2] || ''), label: 'In Mail öffnen', critical: true });
+  }
+
+  if ((m = text.match(/^(?:schreib(?:e)?|schick(?:e)?)\s+(?!(?:eine?|einen|mir|auf|nachricht|sms|e-?mail|mail)\b)(\S+)\s*[:,]?\s+(dass\s+)?(.+)$/i))) return prepMessage(m[1], m[2] ? fixDass(m[3]) : m[3]);
+
+  /* --- Apps & Webseiten öffnen, suchen --- */
+  if ((m = text.match(/^(?:öffne|öffnen|starte|starten|geh(?:e)?\s+zu|zeig(?:e)?\s+mir)\s+(?:die\s+|das\s+|den\s+|mal\s+)?(?:app\s+)?(.+?)(?:\s+app)?[.!]?$/i))) {
+    return openTarget(m[1].trim());
+  }
+  if ((m = text.match(/^(?:such(?:e)?|google|googel|recherchiere)\s+(?:im\s+(?:internet|netz)\s+)?(?:nach\s+)?(.+)$/i))) {
+    const s = m[1].replace(/\s+(im\s+internet|bei\s+google)$/i, '');
+    return offer(`Ich suche nach „${s}“.`, { url: 'https://www.google.de/search?q=' + encodeURIComponent(s), label: 'Suche öffnen' });
+  }
+
+  /* --- Zusammenfassen --- */
+  if ((m = text.match(/^(?:fasse?|fass)\s+(?:(?:mir\s+)?(?:diesen|den|folgenden)\s+text\s+)?zusammen[\s:,]*(.*)$/is)) || (m = text.match(/^zusammenfassung[\s:,]+(.+)$/is))) {
+    const doSum = async t => {
+      if (LLM.status === 'ready') return llmAnswer('Fasse den folgenden Text in 3 bis 5 Stichpunkten auf Deutsch zusammen:\n\n' + t);
+      return say('Zusammenfassung:\n' + summarize(t, 3));
+    };
+    if (m[1].trim().length > 40) return doSum(m[1].trim());
+    state.pending = { ask: t => doSum(t) };
+    return say(S('Fügen Sie den Text ins Eingabefeld ein und senden Sie ihn.', 'Füge den Text ins Eingabefeld ein und sende ihn.'));
+  }
+
+  /* --- Wissen über eigene Projekte (Gedächtnis zuerst) --- */
+  if ((m = q.match(/^was (?:weißt|weisst) du (?:über|von|zu)\s+(?:mein(?:e|en|em)?\s+)?(.+)$/))) {
+    const hits = Mem.find(m[1]);
+    if (hits.length) return say(`Dazu habe ich gespeichert:\n${hits.slice(0, 6).map(e => '• ' + e.text).join('\n')}`);
+  }
+
+  /* --- Freies Denken: lokales Modell --- */
+  const isQuestion = /^(was|wer|wie|wieso|warum|weshalb|wo|wann|welche|welcher|welches|erklär|erkläre|erzähl|kannst du|weißt du|weisst du)\b/.test(q);
+  if (LLM.status === 'ready') {
+    if (/^(was|wer) (ist|war|sind|waren) /.test(q) && q.split(' ').length <= 6) { const w = await tryWiki(q); if (w) return; }
+    return llmAnswer(text);
+  }
+
+  /* --- Ohne Modell: Wissen aus Wikipedia --- */
+  if (isQuestion) { const w = await tryWiki(q); if (w) return; }
+  if (/(plan|planen|hilf mir|soll ich|entscheid|vor- und nachteile|pro und contra|ideen? für|schreib mir|formulier)/.test(q)) {
+    return say(`Für Planung, Entscheidungen und freie Texte brauche ich das lokale KI-Modell. ${S('Sie können es', 'Du kannst es')} kostenlos unter Einstellungen laden. Es läuft dann komplett auf diesem iPhone.`, { actions: [{ label: 'Zu den Einstellungen', run: () => show('settings') }] });
+  }
+  return say(`Das habe ich nicht verstanden. ${S('Sagen Sie', 'Sag')} zum Beispiel „Taschenlampe an“, „Wetter morgen“ oder „Merke dir …“. Für freie Gespräche ${S('laden Sie', 'lade')} das lokale KI-Modell in den Einstellungen.`, { actions: [{ label: 'Beispiele ansehen', run: () => show('help') }] });
+}
+
+async function tryWiki(q) {
+  const term = q.replace(/^(was|wer)\s+(ist|war|sind|waren)\s+(eigentlich\s+)?(ein|eine|der|die|das)?\s*/, '').replace(/^(erklär(e)?\s+(mir\s+)?|erzähl(e)?\s+mir\s+(etwas|was)\s+über\s+|was (weißt|weisst) du über\s+|wie funktioniert\s+|warum\s+|was bedeutet\s+)/, '').replace(/^(den|die|das|ein|eine)\s+/, '').trim();
+  if (!term || term.split(' ').length > 6) return false;
+  $('#interim').textContent = 'Ich schlage nach …';
+  try {
+    const r = await wiki(term); $('#interim').textContent = '';
+    if (!r) return false;
+    say(r.text, { src: { title: 'Wikipedia: ' + r.title, url: r.url } }); return true;
+  } catch (e) { $('#interim').textContent = ''; say('Ich kann gerade nicht nachschlagen, Wikipedia ist nicht erreichbar. ' + S('Prüfen Sie Ihre', 'Prüf deine') + ' Internetverbindung.'); return true; }
+}
+async function llmAnswer(prompt) {
+  const el = addMsg('j', '…', { noSave: true }); setState('think');
+  try {
+    const out = await LLM.ask(prompt, t => { el.textContent = t; $('#chat').scrollTop = $('#chat').scrollHeight; });
+    el.remove(); say(out || 'Dazu fällt mir leider nichts ein.');
+  } catch (e) { el.remove(); say('Das KI-Modell hat einen Fehler gemeldet: ' + (e.message || e)); }
+}
+function prepMessage(who, body) {
+  who = (who || '').replace(/[:,]$/, '').trim();
+  const send = (b) => {
+    const c = who ? Mem.contact(who) : null;
+    const to = c && c.number ? c.number : (/^\+?[\d \/\-]{5,}$/.test(who) ? who.replace(/[ \/\-]/g, '') : '');
+    return offer(`Nachricht${who ? ' an ' + cap(who) : ''}: „${b}“${to ? '' : `\n${S('Den Empfänger wählen Sie', 'Den Empfänger wählst du')} in Nachrichten.`} Vorbereiten?`, { url: 'sms:' + to + '&body=' + encodeURIComponent(b), label: 'In Nachrichten öffnen', critical: true });
+  };
+  if (body && body.trim()) return send(cap(body.trim()));
+  state.pending = { ask: t => send(cap(t)) };
+  return say(`Was soll ich ${who ? cap(who) : ''} schreiben?`.replace('  ', ' '));
+}
+function openTarget(name) {
+  const l = name.toLowerCase().replace(/[.!]$/, '').trim();
+  if (/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(l) || /^www\./.test(l)) { const url = (/^https?:/.test(l) ? '' : 'https://') + l.replace(/\s/g, ''); return offer(`Ich öffne ${l}.`, { url, label: 'Seite öffnen' }); }
+  if ((/ punkt (de|com|org|net|io)$/).test(l)) { const d = l.replace(/ punkt /g, '.').replace(/\s/g, ''); return offer(`Ich öffne ${d}.`, { url: 'https://' + d, label: 'Seite öffnen' }); }
+  const sc = SC_APPS[l];
+  const app = APPS.find(a => a[0].test(l));
+  if (app && !settings.appsViaShortcut) return offer(`Natürlich. Ich öffne ${app[1]}.`, { url: app[2], label: app[1] + ' öffnen' });
+  const appName = sc || (app ? app[1] : cap(name));
+  return offer(`Ich öffne ${appName} über den Kurzbefehl.${sc || app ? '' : ` Falls nichts passiert: ${appName} im Kurzbefehl „${SC.app}“ ergänzen.`}`, { url: scURL(SC.app, appName), label: appName + ' öffnen' });
+}
+function onboard() {
+  state.pending = { ask: (t, l) => {
+    if (/^(hallo|hi|hey|servus|moin|guten (morgen|tag|abend))\b/.test(l) && l.split(' ').length <= 3) { onboard(); return; }
+    if (l.split(' ').length > 4) { settings.onboarded = true; saveSettings(); return handle(t); }
+    const name = cap(t.replace(/^(nenn(e)? mich|ich hei(ß|ss)e|mein name ist|sag|einfach)\s+/i, '').replace(/[.!]$/, '').trim());
+    settings.anrede = name; settings.onboarded = true; saveSettings(); fillSettings();
+    say(`Sehr erfreut, ${name}. ${S('Wenn Sie lieber geduzt werden möchten, sagen Sie einfach „Du kannst mich duzen“.', '')} Tippen Sie auf das Mikrofon und sagen Sie zum Beispiel „Wie wird morgen das Wetter?“ oder „Merke dir, dass …“.`);
+  } };
+  say(settings.onboarded === false && chat.some(m => m.r === 'j') ? 'Wie darf ich Sie ansprechen?' : `${greeting()}. Ich bin J.A.R.V.I.S., Ihr persönlicher Assistent. Wie darf ich Sie ansprechen?`);
+}
+
+/* =====================================================================
+   10. Der animierte Kern
+   ===================================================================== */
+const core = { state: 'idle', amp: 0, kick(v) { this.amp = Math.min(1, this.amp + v); } };
+{
+  const cv = $('#core'), ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let W = 0, H = 0, dpr = 1, rot = 0, rot2 = 0, think = 0, vis = 0;
+  const bars = new Float32Array(72);
+  const resize = () => { dpr = Math.min(2, window.devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr; };
+  const ro = new ResizeObserver(resize); ro.observe(cv); resize();
+  const col = { idle: [67, 220, 255], listen: [92, 240, 176], think: [255, 181, 71], speak: [140, 230, 255] };
+  let cur = [67, 220, 255];
+  const rgba = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+  function frame(ts) {
+    requestAnimationFrame(frame);
+    if (document.hidden || $('#v-jarvis').classList.contains('hide') || !W) return;
+    const t = ts / 1000, s = core.state, target = col[s];
+    for (let i = 0; i < 3; i++) cur[i] += (target[i] - cur[i]) * .08;
+    const speed = reduce ? .15 : s === 'think' ? 3 : s === 'listen' ? 1.4 : s === 'speak' ? 1.2 : .5;
+    rot += .006 * speed; rot2 -= .004 * speed; think += s === 'think' ? .08 : 0;
+    if (s === 'listen' && Math.random() < .15) core.kick(.12);
+    core.amp *= .93; vis += (core.amp - vis) * .25;
+    const cx = W / 2, cy = H / 2 - 8, R = Math.min(W, H) * .36;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    const breathe = .5 + .5 * Math.sin(t * 1.3);
+    // Glow
+    const g = ctx.createRadialGradient(cx, cy, R * .1, cx, cy, R * 1.6);
+    g.addColorStop(0, rgba(cur, .28 + vis * .25)); g.addColorStop(.45, rgba(cur, .07)); g.addColorStop(1, rgba(cur, 0));
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.lineCap = 'round';
+    // Außenring mit Skala
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(rot);
+    for (let i = 0; i < 120; i++) {
+      const a = i / 120 * Math.PI * 2, long = i % 10 === 0;
+      ctx.strokeStyle = rgba(cur, long ? .85 : .3); ctx.lineWidth = long ? 2 : 1;
+      ctx.beginPath(); ctx.moveTo(Math.cos(a) * R * 1.12, Math.sin(a) * R * 1.12); ctx.lineTo(Math.cos(a) * R * (long ? 1.2 : 1.16), Math.sin(a) * R * (long ? 1.2 : 1.16)); ctx.stroke();
+    }
+    ctx.restore();
+    // Segmentring
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(rot2);
+    ctx.lineWidth = Math.max(4, R * .07);
+    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; ctx.strokeStyle = rgba(cur, .55 + .3 * breathe); ctx.beginPath(); ctx.arc(0, 0, R * .98, a + .08, a + Math.PI / 3 - .08); ctx.stroke(); }
+    ctx.restore();
+    // Denk-Bögen
+    if (s === 'think' || think % 1 > 0) {
+      ctx.save(); ctx.translate(cx, cy); ctx.lineWidth = 3;
+      for (let i = 0; i < 3; i++) { ctx.strokeStyle = rgba(cur, .9 - i * .25); ctx.beginPath(); const a = think * (1 + i * .5) + i * 2.1; ctx.arc(0, 0, R * (.78 - i * .08), a, a + 1.4); ctx.stroke(); }
+      ctx.restore();
+    }
+    // Wellenkranz (Zuhören/Sprechen)
+    ctx.save(); ctx.translate(cx, cy);
+    for (let i = 0; i < bars.length; i++) {
+      const n = (s === 'listen' || s === 'speak') ? vis * (.4 + .6 * Math.abs(Math.sin(i * 1.7 + t * (s === 'speak' ? 9 : 5)))) : .04 + .03 * Math.sin(i * .5 + t * 2);
+      bars[i] += (n - bars[i]) * .3;
+      const a = i / bars.length * Math.PI * 2, r0 = R * .62, r1 = r0 + R * .32 * bars[i];
+      ctx.strokeStyle = rgba(cur, .35 + bars[i] * .6); ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1); ctx.stroke();
+    }
+    ctx.restore();
+    // Kern
+    const cr = R * (.42 + vis * .06 + breathe * .015);
+    const g2 = ctx.createRadialGradient(cx, cy - cr * .2, cr * .05, cx, cy, cr);
+    g2.addColorStop(0, 'rgba(255,255,255,.95)'); g2.addColorStop(.35, rgba(cur, .9)); g2.addColorStop(1, rgba(cur, .08));
+    ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = rgba(cur, .9); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(cx, cy, cr * 1.18, 0, Math.PI * 2); ctx.stroke();
+    // Dreieck-Akzent
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(-rot * .5); ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.2; ctx.beginPath();
+    for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2 - Math.PI / 2; ctx[i ? 'lineTo' : 'moveTo'](Math.cos(a) * cr * .55, Math.sin(a) * cr * .55); }
+    ctx.closePath(); ctx.stroke(); ctx.restore();
+  }
+  requestAnimationFrame(frame);
+}
+
+/* =====================================================================
+   11. Bereiche: Gedächtnis, Einstellungen, Hilfe
+   ===================================================================== */
+function show(v) {
+  document.querySelectorAll('.view').forEach(x => x.classList.toggle('hide', x.id !== 'v-' + v));
+  document.querySelectorAll('nav button').forEach(b => b.dataset.v === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  if (v === 'memory') renderMemory();
+  if (v === 'help') renderHelp();
+}
+function modal(title, text, okLabel = 'Bestätigen') {
+  return new Promise(res => {
+    $('#mTitle').textContent = title; $('#mText').textContent = text; $('#mYes').textContent = okLabel; $('#modal').classList.remove('hide');
+    const done = v => { $('#modal').classList.add('hide'); $('#mYes').onclick = $('#mNo').onclick = null; res(v); };
+    $('#mYes').onclick = () => done(true); $('#mNo').onclick = () => done(false); $('#mNo').focus();
+  });
+}
+function renderMemory() {
+  const box = $('#memList'); if (!box) return;
+  const f = ($('#memSearch').value || '').toLowerCase();
+  const list = memory.filter(e => !f || e.text.toLowerCase().includes(f) || e.cat.toLowerCase().includes(f));
+  if (!list.length) { box.innerHTML = `<p class="empty">${memory.length ? 'Kein Treffer.' : 'Noch leer. Sagen Sie „Merke dir, dass …“ oder legen Sie oben einen Eintrag an.'}</p>`; return; }
+  box.innerHTML = CATS.map(c => {
+    const items = list.filter(e => e.cat === c); if (!items.length) return '';
+    return `<div class="memgroup"><h3>${c} · ${items.length}</h3>` + items.map(e => `<div class="mem" data-id="${esc(e.id)}"><p>${esc(e.text)}<small>${new Date(e.u || e.t).toLocaleDateString('de-DE')}</small></p><button class="ib" data-a="edit" type="button">Ändern</button><button class="ib" data-a="del" type="button" aria-label="Löschen">✕</button></div>`).join('') + '</div>';
+  }).join('');
+}
+$('#memList').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const row = b.closest('.mem'), id = row.dataset.id, entry = memory.find(x => x.id === id); if (!entry) return;
+  if (b.dataset.a === 'del') { if (await modal('Eintrag löschen?', entry.text, 'Löschen')) Mem.remove(id); return; }
+  if (b.dataset.a === 'edit') {
+    row.innerHTML = `<div style="flex:1"><select class="in" style="margin-bottom:8px">${CATS.map(c => `<option${c === entry.cat ? ' selected' : ''}>${c}</option>`).join('')}</select><textarea class="in">${esc(entry.text)}</textarea><div class="row" style="margin-top:8px"><button class="btn p" data-a="save" type="button">Speichern</button><button class="btn" data-a="cancel" type="button">Abbrechen</button></div></div>`;
+    row.querySelector('textarea').focus();
+  }
+  if (b.dataset.a === 'save') { const r = Mem.update(id, { text: row.querySelector('textarea').value.trim(), cat: row.querySelector('select').value }); if (r === 'secret') { $('#memMsg').textContent = 'Passwörter und Kontodaten werden nicht gespeichert.'; renderMemory(); } }
+  if (b.dataset.a === 'cancel') renderMemory();
+});
+$('#memCat').innerHTML = CATS.map(c => `<option>${c}</option>`).join('');
+$('#memAdd').addEventListener('click', () => {
+  const r = Mem.add($('#memCat').value, $('#memText').value);
+  $('#memMsg').textContent = '';
+  if (r === 'secret') { alertMsg('Passwörter, PINs und Kontodaten speichert Jarvis nicht.'); return; }
+  if (r) $('#memText').value = '';
+});
+const alertMsg = t => modal('Hinweis', t, 'OK').then(() => {});
+$('#memSearch').addEventListener('input', renderMemory);
+$('#memExport').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(memory, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'jarvis-gedaechtnis-' + new Date().toLocaleDateString('de-DE').replace(/\./g, '-') + '.json'; document.body.appendChild(a); a.click(); a.remove();
+  $('#memMsg').textContent = 'Sicherung erstellt. Auf dem iPhone landet sie in „Dateien“ → „Downloads“.';
+});
+$('#memCopy').addEventListener('click', () => navigator.clipboard.writeText(JSON.stringify(memory)).then(() => $('#memMsg').textContent = 'Kopiert. Sie können es z. B. in Notizen sichern.').catch(() => $('#memMsg').textContent = 'Kopieren wurde blockiert.'));
+function importMem(txt) {
+  try {
+    const arr = JSON.parse(txt); if (!Array.isArray(arr)) throw 0;
+    const before = memory.length; arr.forEach(x => { if (x && x.text) Mem.add(x.cat, x.text); }); const n = memory.length - before;
+    $('#memMsg').textContent = `${n} Einträge übernommen (Doppelte und Geheimnisse übersprungen).`;
+  } catch (e) { $('#memMsg').textContent = 'Das ist keine gültige Gedächtnis-Sicherung.'; }
+}
+$('#memFile').addEventListener('change', e => { const f = e.target.files[0]; if (!f) return; f.text().then(importMem); e.target.value = ''; });
+$('#memImport').addEventListener('click', () => { importMem($('#memPaste').value); $('#memPaste').value = ''; });
+$('#memWipe').addEventListener('click', async () => { if (await modal('Gesamtes Gedächtnis löschen?', `Alle ${memory.length} Einträge werden endgültig entfernt.`, 'Alles löschen')) Mem.wipe(); });
+
+function fillSettings() {
+  $('#sAnrede').value = settings.anrede; $('#sForm').value = settings.form; $('#sCity').value = settings.city;
+  $('#sRate').value = settings.rate; $('#sPitch').value = settings.pitch; $('#sRateV').textContent = (+settings.rate).toFixed(2); $('#sPitchV').textContent = (+settings.pitch).toFixed(2);
+  $('#sSpeak').checked = settings.speak; $('#sConvo').checked = settings.convo; $('#sAuto').checked = settings.autoRun; $('#sAppsSc').checked = settings.appsViaShortcut;
+  $('#sModel').value = settings.model; $('#sLlmAuto').checked = settings.llmAuto;
+}
+const bindSet = (id, key, fn = el => el.value, ev = 'change') => $(id).addEventListener(ev, e => { settings[key] = fn(e.target); saveSettings(); fillSettings(); if (key === 'voiceURI') loadVoices(); });
+bindSet('#sAnrede', 'anrede', el => { settings.onboarded = true; return el.value.trim(); });
+bindSet('#sForm', 'form'); bindSet('#sCity', 'city', el => el.value.trim());
+bindSet('#sVoice', 'voiceURI');
+bindSet('#sRate', 'rate', el => +el.value, 'input'); bindSet('#sPitch', 'pitch', el => +el.value, 'input');
+bindSet('#sSpeak', 'speak', el => el.checked); bindSet('#sConvo', 'convo', el => el.checked); bindSet('#sAuto', 'autoRun', el => el.checked); bindSet('#sAppsSc', 'appsViaShortcut', el => el.checked);
+bindSet('#sModel', 'model'); bindSet('#sLlmAuto', 'llmAuto', el => el.checked);
+$('#sTest').addEventListener('click', () => { const s = settings.speak; settings.speak = true; speak(`${greeting()}${N()}. So klinge ich mit diesen Einstellungen.`); settings.speak = s; });
+$('#llmLoad').addEventListener('click', () => LLM.load());
+$('#llmDel').addEventListener('click', async () => { if (await modal('Modell-Download löschen?', 'Gibt Speicherplatz frei. Sie können das Modell später erneut laden.', 'Löschen')) LLM.remove(); });
+$('#chatClear').addEventListener('click', async () => { if (await modal('Chatverlauf löschen?', 'Das Gedächtnis bleibt erhalten.', 'Löschen')) { chat = []; store.set(K.chat, chat); $('#chat').innerHTML = ''; } });
+$('#allWipe').addEventListener('click', async () => {
+  if (!(await modal('Alle Daten löschen?', 'Gedächtnis, Einstellungen und Chatverlauf werden von diesem iPhone entfernt.', 'Alles löschen'))) return;
+  [K.mem, K.set, K.chat].forEach(store.del); location.reload();
+});
+
+const EXAMPLES = [
+  ['Gespräch', 'Wie wird morgen das Wetter?'], ['Gespräch', 'Was ist ein Schwarzes Loch?'], ['Rechnen', 'Was ist 19 Prozent von 2400?'],
+  ['Telefon', 'Taschenlampe an'], ['Telefon', 'Stell einen Timer auf 10 Minuten'], ['Telefon', 'Erinnere mich morgen um 9 daran, die Unterlagen zu schicken'],
+  ['Telefon', 'Trag einen Termin ein: Kundengespräch Freitag um 14 Uhr'], ['Telefon', 'Notiz: Angebot für Familie Weber vorbereiten'], ['Telefon', 'Öffne Safari'],
+  ['Telefon', 'Schreib eine Nachricht an Mama: Ich komme etwas später'], ['Telefon', 'Lautstärke auf 40 Prozent'], ['Telefon', 'WLAN aus'],
+  ['Gedächtnis', 'Merke dir, dass ich meinen Kaffee schwarz trinke'], ['Gedächtnis', 'Merke dir: Projekt Website soll bis März fertig sein'], ['Gedächtnis', 'Was weißt du über mich?'],
+  ['Gedächtnis', 'Vergiss Kaffee'], ['Anrede', 'Nenn mich Andreas'], ['Text', 'Diktat']
+];
+function renderHelp() {
+  $('#cmdList').innerHTML = EXAMPLES.map(([c, t], i) => `<button class="cmd" type="button" data-i="${i}"><b>${esc(c)}</b>${esc(t)}</button>`).join('');
+  const rows = [[SC.licht, 'an / aus', 'an'], [SC.wlan, 'an / aus', 'an'], [SC.bt, 'an / aus', 'an'], [SC.vol, '0–100', '50'], [SC.timer, 'Sekunden', '10'], [SC.rem, 'Titel + Datum', 'Test von Jarvis\nkeine'], [SC.term, 'Titel + Datum', null], [SC.note, 'Text', 'Test von Jarvis'], [SC.app, 'App-Name', 'Kamera']];
+  $('#scList').innerHTML = rows.map(([n, inp, test]) => `<div class="sc"><p>${esc(n)}<small>Eingabe: ${esc(inp)}</small></p>${test !== null ? `<button class="btn" type="button" data-n="${esc(n)}" data-t="${esc(test)}">Testen</button>` : ''}</div>`).join('') + `<p class="note">Kurzbefehl fehlt? Dann meldet iOS „Kurzbefehl nicht gefunden“. Namen genau so schreiben, inklusive Leerzeichen.</p>`;
+}
+$('#cmdList').addEventListener('click', e => { const b = e.target.closest('.cmd'); if (!b) return; show('jarvis'); submit(EXAMPLES[+b.dataset.i][1]); });
+$('#scList').addEventListener('click', e => { const b = e.target.closest('button[data-n]'); if (b) go(scURL(b.dataset.n, b.dataset.t)); });
+document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => show(b.dataset.v)));
+
+/* =====================================================================
+   12. Start
+   ===================================================================== */
+$('#composer').addEventListener('submit', e => { e.preventDefault(); const t = $('#q').value; $('#q').value = ''; $('#q').blur(); submit(t); });
+$('#mic').addEventListener('click', () => { if (TTS) speechSynthesis.getVoices(); startListening(); });
+let unlocked = false;
+document.addEventListener('pointerdown', () => { if (!unlocked && TTS) { unlocked = true; try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {} } }, { once: true });
+if (TTS) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+const net = () => $('#netState').textContent = navigator.onLine ? 'online' : 'offline';
+addEventListener('online', net); addEventListener('offline', net); net();
+fillSettings(); renderMemory(); renderHelp(); llmUI();
+chat.slice(-30).forEach(m => addMsg(m.r, m.t, { noSave: true }));
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if (settings.llmAuto && navigator.gpu) LLM.load();
+
+const params = new URLSearchParams(location.search), cmd = params.get('cmd');
+/* Einrichtungs-Link: ?anrede=Name&ort=Stadt&form=du übernimmt Einstellungen einmalig */
+if (params.get('anrede') || params.get('ort') || params.get('form')) {
+  if (params.get('anrede')) { settings.anrede = cap(params.get('anrede').slice(0, 40)); settings.onboarded = true; }
+  if (params.get('ort')) settings.city = cap(params.get('ort').slice(0, 60));
+  if (/^(du|sie)$/.test(params.get('form') || '')) settings.form = params.get('form');
+  saveSettings(); fillSettings(); history.replaceState(null, '', location.pathname);
+}
+if (cmd) { history.replaceState(null, '', location.pathname); submit(cmd); }
+else if (!settings.onboarded) onboard();
+else if (!chat.length) say(`${greeting()}${N()}. ${S('Ich bin bereit.', 'Ich bin bereit.')}`, { noListen: true });
+
+window.__jarvis = { handle, submit, parseWhen, parseDuration, calc, summarize, Mem, get memory() { return memory; }, settings, state };
+})();
+</script>
+</body>
+</html>
