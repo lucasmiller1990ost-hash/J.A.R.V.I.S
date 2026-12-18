@@ -1,5 +1,5 @@
 /* Jarvis Offline-Speicher: App-Dateien bleiben verfügbar, auch ohne Netz. */
-const CACHE = 'jarvis-v6';
+const CACHE = 'jarvis-v7';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE).map(x => caches.delete(x))))); self.clients.claim(); });

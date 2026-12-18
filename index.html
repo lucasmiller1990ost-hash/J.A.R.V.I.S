@@ -60,6 +60,24 @@ main{overflow:hidden;position:relative}
 #v-jarvis{display:grid;grid-template-rows:auto 1fr auto;overflow:hidden}
 #coreWrap{height:clamp(170px,34dvh,330px);position:relative}
 #core{width:100%;height:100%;display:block}
+#personas{display:grid;gap:8px;margin-bottom:12px}
+.persona{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:#060d15;min-height:56px}
+.persona[aria-checked=true]{border-color:var(--cy);background:#0b2236;box-shadow:0 0 0 1px var(--cy) inset}
+.persona i{width:18px;height:18px;border-radius:50%;border:2px solid var(--dim);flex:none}
+.persona[aria-checked=true] i{border-color:var(--cy);background:radial-gradient(circle,var(--cy) 45%,transparent 50%)}
+.persona b{display:block;font-weight:600}.persona small{color:var(--dim)}
+.persona .wave{margin-left:auto;display:flex;gap:2px;align-items:center;height:22px}
+.persona .wave span{width:3px;border-radius:2px;background:var(--cy);opacity:.55}
+.brief{max-width:100%!important;width:100%;padding:0!important;overflow:hidden}
+.brief::before{display:none!important}
+.brief .top{padding:14px 16px;background:linear-gradient(120deg,#1a3a8f,#5b3aa0 55%,#c05a7a);color:#fff;display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
+.brief .top b{font:600 40px/1 "Chakra Petch",sans-serif}.brief .top small{display:block;opacity:.85;font-size:13px}
+.brief ul{list-style:none;margin:0;padding:8px 16px 12px}
+.brief li{display:flex;gap:12px;padding:7px 0;border-bottom:1px solid var(--line);align-items:baseline}
+.brief li:last-child{border-bottom:0}
+.brief li time{font:600 14px "Chakra Petch",sans-serif;color:var(--cy);min-width:46px}
+.brief li.past{opacity:.45}.brief li.next{color:#fff}.brief li.next time{color:var(--warn)}
+.brief h4{margin:10px 16px 0;font:600 12px Inter,sans-serif;color:var(--dim);letter-spacing:.04em}
 #coreWrap .hud{position:absolute;display:grid;gap:1px;font:500 11px/1.2 "Chakra Petch",sans-serif;color:#7fb8d6;letter-spacing:.04em;pointer-events:none}
 #coreWrap .hud b{font:600 15px "Chakra Petch",sans-serif;color:var(--cy);letter-spacing:.02em}
 #coreWrap .hud::before{content:"";position:absolute;width:12px;height:12px;border:1px solid #43dcff88}
@@ -180,13 +198,8 @@ textarea.in{min-height:80px;resize:vertical}
   </div>
   <div class="card">
     <h3>Stimme</h3>
-    <label class="field"><span>Sprachausgabe</span><select id="sNeural" class="in">
-      <option value="de_DE-thorsten-medium">Thorsten · natürlich, männlich (einmalig ca. 60 MB, empfohlen)</option>
-      <option value="de_DE-thorsten-high">Thorsten Studio · beste Qualität (ca. 110 MB, neuere iPhones)</option>
-      <option value="de_DE-thorsten_emotional-medium">Thorsten lebhaft · männlich (ca. 75 MB)</option>
-      <option value="de_DE-kerstin-low">Kerstin · weiblich (ca. 20 MB)</option>
-      <option value="ios">iPhone-Stimme · sofort, ohne Download</option>
-    </select></label>
+    <div id="personas" role="radiogroup" aria-label="Stimme von Jarvis"></div>
+    <select id="sNeural" class="hide" aria-hidden="true"><option value="ios">ios</option></select>
     <div class="bar" aria-hidden="true"><i id="nBar"></i></div>
     <p class="note" id="nMsg">Die natürliche Stimme (Open Source, Piper) wird einmal geladen und läuft dann offline auf dem iPhone.</p>
     <label class="field"><span>iPhone-Stimme (Ersatz, falls die natürliche Stimme nicht geladen ist)</span><select id="sVoice" class="in"></select></label>
@@ -342,7 +355,7 @@ const store = {
 };
 const K = { mem: 'jarvis.v1.memory', set: 'jarvis.v1.settings', chat: 'jarvis.v1.chat', key: 'jarvis.v1.cloudkey' };
 const DEF = { anrede: '', form: 'sie', city: '', voiceURI: '', rate: 1, pitch: 1, speak: true, convo: false, autoRun: true,
-  appsViaShortcut: false, chatgpt: false, sfx: true, boot: true, neuralVoice: 'de_DE-thorsten-medium', lastBrief: 0, cloudOn: true, cloudProvider: 'groq', llm7Models: [], cloudMem: true, cloudModels: [], model: 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC', llmAuto: false, onboarded: false };
+  appsViaShortcut: false, chatgpt: false, persona: 'konrad', pRate: 0.92, cal: null, sfx: true, boot: true, neuralVoice: 'de_DE-thorsten-medium', lastBrief: 0, cloudOn: true, cloudProvider: 'groq', llm7Models: [], cloudMem: true, cloudModels: [], model: 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC', llmAuto: false, onboarded: false };
 let settings = Object.assign({}, DEF, store.get(K.set, {}));
 let memory = store.get(K.mem, []);
 let chat = store.get(K.chat, []);
@@ -637,7 +650,7 @@ function neuralUI(p) {
   if (settings.neuralVoice === 'ios') { $('#nBar').style.width = '0'; el.textContent = 'Jarvis nutzt die eingebaute iPhone-Stimme.'; }
   else if (Neural.status === 'ready') { $('#nBar').style.width = '100%'; el.textContent = 'Natürliche Stimme bereit. Läuft offline auf diesem iPhone.'; }
   else if (Neural.status === 'error') el.textContent = 'Natürliche Stimme konnte nicht geladen werden (' + Neural.err + '). Jarvis nutzt solange die iPhone-Stimme.';
-  const v = pickVoice(); if ($('#ttsState')) $('#ttsState').textContent = Neural.ready() ? 'Thorsten (natürlich)'.replace('Thorsten', settings.neuralVoice.includes('kerstin') ? 'Kerstin' : 'Thorsten') : (v ? v.name.replace(/\s*\(.*\)/, '') : 'Standard');
+  const v = pickVoice(); if ($('#ttsState')) $('#ttsState').textContent = Neural.ready() ? ((PERSONAS.find(x => x.id === settings.persona) || { name: 'natürlich' }).name) : (v ? v.name.replace(/\s*\(.*\)/, '') : 'Standard');
 }
 let nq = [], curSrc = null, speakGen = 0;
 function runDone() { const cb = speakDone; speakDone = []; cb.forEach(f => f()); }
@@ -656,7 +669,7 @@ async function nPlayNext(gen) {
   }
   const c = SFX.ctx;
   if (!Neural.analyser) { Neural.analyser = c.createAnalyser(); Neural.analyser.fftSize = 512; Neural.analyser.connect(c.destination); }
-  const src = c.createBufferSource(); src.buffer = buf; src.playbackRate.value = Math.max(0.8, Math.min(1.25, settings.rate));
+  const src = c.createBufferSource(); src.buffer = buf; src.playbackRate.value = Math.max(0.8, Math.min(1.25, settings.rate * (settings.pRate || 1)));
   src.connect(Neural.analyser); curSrc = src;
   src.onended = () => { if (curSrc === src) curSrc = null; nPlayNext(gen); };
   src.start();
@@ -1401,6 +1414,25 @@ function hudTick() {
   $('#hudMem').textContent = memory.length;
   $('#hudAi').textContent = Cloud.available() ? 'ONLINE' : LLM.status === 'ready' ? 'LOKAL' : 'BASIS';
 }
+function todayKey(d = new Date()) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+function parseCal(txt) {
+  return String(txt || '').split(/\n|\r|;;/).map(l => l.trim()).filter(Boolean).map(l => {
+    const m = l.match(/^(\d{1,2})[:.](\d{2})\s*(?:uhr)?\s*[|\-–:]?\s*(.+)$/i);
+    return m ? { t: pad2(m[1]) + ':' + m[2], title: m[3].trim() } : { t: '', title: l };
+  }).filter(e => e.title && !/^(termine|kalender|erinnerungen)\s*:?$/i.test(e.title)).slice(0, 12);
+}
+function todaysEvents() { return settings.cal && settings.cal.day === todayKey() ? settings.cal.items : null; }
+function briefingCard(w) {
+  const d = new Date(), now = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  const ev = todaysEvents(), tasks = memory.filter(e => e.cat === 'Aufgabe').slice(-4);
+  let nextMarked = false;
+  const li = (ev || []).map(e => { let c = ''; if (e.t && e.t < now) c = 'past'; else if (!nextMarked) { c = 'next'; nextMarked = true; } return `<li class="${c}"><time>${esc(e.t || 'ganzt.')}</time><span>${esc(e.title)}</span></li>`; }).join('');
+  const el = document.createElement('div'); el.className = 'msg j brief';
+  el.innerHTML = `<div class="top"><div><small>${esc(d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }))}</small><b>${now}</b></div><div style="text-align:right"><small>${w ? esc(w.place) : esc(settings.city || '')}</small><b style="font-size:26px">${w ? Math.round(w.w.current.temperature_2m) + '°' : ''}</b></div></div>`
+    + `<h4>HEUTE</h4><ul>${li || `<li><span style="color:var(--dim)">${ev ? 'Keine Termine heute.' : 'Kalender noch nicht verbunden (Kurzbefehl „Jarvis Briefing“).'}</span></li>`}</ul>`
+    + (tasks.length ? `<h4>AUFGABEN</h4><ul>${tasks.map(t => `<li><time>•</time><span>${esc(t.text)}</span></li>`).join('')}</ul>` : '');
+  $('#chat').appendChild(el); $('#chat').scrollTop = $('#chat').scrollHeight;
+}
 async function briefing(manual) {
   settings.lastBrief = Date.now(); saveSettings();
   const d = new Date(), parts = [];
@@ -1410,12 +1442,21 @@ async function briefing(manual) {
     const dd = w.w.daily;
     parts.push(`In ${w.place} haben wir ${Math.round(w.w.current.temperature_2m)} Grad, ${WMO[w.w.current.weather_code] || 'wechselhaft'}. Heute ${Math.round(dd.temperature_2m_min[0])} bis ${Math.round(dd.temperature_2m_max[0])} Grad, Regenrisiko ${dd.precipitation_probability_max[0]} Prozent.` + (dd.precipitation_probability_max[0] >= 60 ? S(' Ein Schirm wäre ratsam.', ' Nimm besser einen Schirm mit.') : ''));
   } else if (!settings.city) parts.push(S('Für das Wetter nennen Sie mir bei Gelegenheit Ihren Ort.', 'Für das Wetter nenn mir bei Gelegenheit deinen Ort.'));
+  const ev = todaysEvents();
+  if (ev) {
+    const nowS = pad2(d.getHours()) + ':' + pad2(d.getMinutes()), upcoming = ev.filter(e => !e.t || e.t >= nowS);
+    if (!ev.length) parts.push(S('Ihr Kalender ist heute frei.', 'Dein Kalender ist heute frei.'));
+    else if (!upcoming.length) parts.push(`Die ${ev.length} Termine von heute liegen hinter ${S('Ihnen', 'dir')}.`);
+    else parts.push(`Heute ${upcoming.length === 1 ? 'steht noch ein Termin' : 'stehen noch ' + upcoming.length + ' Termine'} an. ` + upcoming.slice(0, 4).map((e, i) => (e.t ? (i ? 'um ' : 'Um ') + e.t.replace(/^0/, '').replace(':00', ' Uhr').replace(/:(\d\d)$/, ' Uhr $1') + ' ' : '') + e.title).join(', ') + '.');
+  }
   const tasks = memory.filter(e => e.cat === 'Aufgabe').slice(-3), proj = memory.filter(e => e.cat === 'Projekt').slice(-3);
   if (tasks.length) parts.push(S('Auf Ihrer Liste: ', 'Auf deiner Liste: ') + tasks.map(e => e.text.replace(/[.]$/, '')).join('; ') + '.');
   if (proj.length) parts.push('Laufende Projekte: ' + proj.map(e => e.text.split(/[:,.]/)[0]).join(', ') + '.');
   if (!tasks.length && !proj.length && manual) parts.push(S('Offene Aufgaben haben Sie mir keine genannt.', 'Offene Aufgaben hast du mir keine genannt.'));
   parts.push(manual ? S('Womit darf ich beginnen?', 'Womit soll ich anfangen?') : S('Alle Systeme sind bereit. Womit darf ich beginnen?', 'Alle Systeme bereit. Womit fangen wir an?'));
-  say(parts.join(' '), { noListen: true });
+  briefingCard(w);
+  speak(parts.join(' '));
+  chat.push({ r: 'j', t: parts.join(' '), ts: Date.now() }); store.set(K.chat, chat.slice(-120));
 }
 async function bootSequence() {
   const b = $('#boot'); b.classList.remove('hide');
@@ -1597,7 +1638,7 @@ function fillSettings() {
   $('#sRate').value = settings.rate; $('#sPitch').value = settings.pitch; $('#sRateV').textContent = (+settings.rate).toFixed(2); $('#sPitchV').textContent = (+settings.pitch).toFixed(2);
   $('#sSpeak').checked = settings.speak; $('#sSfx').checked = settings.sfx; $('#sBoot').checked = settings.boot; $('#sConvo').checked = settings.convo; $('#sAuto').checked = settings.autoRun; $('#sAppsSc').checked = settings.appsViaShortcut;
   $('#sModel').value = settings.model; $('#sLlmAuto').checked = settings.llmAuto;
-  $('#sNeural').value = settings.neuralVoice; $('#sGpt').checked = settings.chatgpt;
+  renderPersonas(); $('#sGpt').checked = settings.chatgpt;
   $('#sProv').value = settings.cloudProvider; $('#sCloudOn').checked = settings.cloudOn; $('#sCloudMem').checked = settings.cloudMem;
   $('#keyLink').href = (PROVIDERS[settings.cloudProvider] || PROVIDERS.groq).keys; $('#cloudKey').placeholder = settings.cloudProvider === 'openrouter' ? 'sk-or-…' : 'gsk_…';
 }
@@ -1607,7 +1648,27 @@ bindSet('#sForm', 'form'); bindSet('#sCity', 'city', el => el.value.trim());
 bindSet('#sVoice', 'voiceURI');
 bindSet('#sGpt', 'chatgpt', el => el.checked); $('#sGpt').addEventListener('change', brainUI);
 $('#gptTest').addEventListener('click', () => go(scURL('Jarvis ChatGPT', gptPrompt('Sag in einem Satz, dass die Verbindung zu Jarvis funktioniert.'))));
-$('#sNeural').addEventListener('change', e => { settings.neuralVoice = e.target.value; saveSettings(); if (settings.neuralVoice !== 'ios') Neural.load(true); else neuralUI(); });
+const PERSONAS = [
+  { id: 'albrecht', name: 'Albrecht', desc: 'souverän, ruhig · beste Qualität (ca. 110 MB)', voice: 'de_DE-thorsten-high', rate: 0.96 },
+  { id: 'konrad', name: 'Konrad', desc: 'förmlich, gewählt (ca. 60 MB)', voice: 'de_DE-thorsten-medium', rate: 0.92 },
+  { id: 'friedrich', name: 'Friedrich', desc: 'klar, sachlich (ca. 60 MB)', voice: 'de_DE-karlsson-low', rate: 1.0 },
+  { id: 'maximilian', name: 'Maximilian', desc: 'tief, bestimmt (ca. 60 MB)', voice: 'de_DE-pavoque-low', rate: 0.9 },
+  { id: 'kerstin', name: 'Kerstin', desc: 'weiblich, freundlich (ca. 20 MB)', voice: 'de_DE-kerstin-low', rate: 1.0 },
+  { id: 'ios', name: 'iPhone-Stimme', desc: 'sofort, ohne Download', voice: 'ios', rate: 1.0 }
+];
+function renderPersonas() {
+  const box = $('#personas'); if (!box) return;
+  box.innerHTML = PERSONAS.map(p => `<button type="button" class="persona" role="radio" aria-checked="${settings.persona === p.id}" data-p="${p.id}"><i></i><span><b>${p.name}</b><small>${p.desc}</small></span><span class="wave">${[8, 14, 20, 12, 18, 9, 15, 7].map(h => `<span style="height:${h}px"></span>`).join('')}</span></button>`).join('');
+}
+$('#personas').addEventListener('click', e => {
+  const b = e.target.closest('.persona'); if (!b) return;
+  const p = PERSONAS.find(x => x.id === b.dataset.p); if (!p) return;
+  settings.persona = p.id; settings.neuralVoice = p.voice; settings.pRate = p.rate; saveSettings(); renderPersonas();
+  SFX.init(); stopSpeaking();
+  if (p.voice === 'ios') { neuralUI(); const s0 = settings.speak; settings.speak = true; speak(`${greeting()}${N()}. Ich spreche jetzt mit der iPhone-Stimme.`); settings.speak = s0; return; }
+  neuralUI('Lade Stimme ' + p.name + ' …');
+  Neural.load(true).then(() => { if (Neural.ready()) { const s0 = settings.speak; settings.speak = true; speak(`${greeting()}${N()}. Hier spricht ${p.name}. Alle Systeme sind bereit.`); settings.speak = s0; } });
+});
 bindSet('#sRate', 'rate', el => +el.value, 'input'); bindSet('#sPitch', 'pitch', el => +el.value, 'input');
 bindSet('#sSpeak', 'speak', el => el.checked); bindSet('#sSfx', 'sfx', el => el.checked); bindSet('#sBoot', 'boot', el => el.checked); bindSet('#sConvo', 'convo', el => el.checked); bindSet('#sAuto', 'autoRun', el => el.checked); bindSet('#sAppsSc', 'appsViaShortcut', el => el.checked);
 bindSet('#sModel', 'model');
@@ -1643,12 +1704,12 @@ const EXAMPLES = [
   ['Telefon', 'Trag einen Termin ein: Kundengespräch Freitag um 14 Uhr'], ['Telefon', 'Notiz: Angebot für Familie Weber vorbereiten'], ['Telefon', 'Öffne Safari'],
   ['Telefon', 'Schreib eine Nachricht an Mama: Ich komme etwas später'], ['Telefon', 'Lautstärke auf 40 Prozent'], ['Telefon', 'WLAN aus'],
   ['Gedächtnis', 'Merke dir, dass ich meinen Kaffee schwarz trinke'], ['Gedächtnis', 'Merke dir: Projekt Website soll bis März fertig sein'], ['Gedächtnis', 'Was weißt du über mich?'],
-  ['Gedächtnis', 'Vergiss Kaffee'], ['Anrede', 'Nenn mich Andreas'], ['Text', 'Diktat']
+  ['Gedächtnis', 'Vergiss Kaffee'], ['Briefing', 'Lagebericht'], ['Anrede', 'Nenn mich Andreas'], ['Text', 'Diktat']
 ];
-const SC_HINT = { 'Jarvis Licht an': '„Taschenlampe festlegen“ → Einschalten', 'Jarvis Licht aus': '„Taschenlampe festlegen“ → Ausschalten', 'Jarvis WLAN an': '„WLAN festlegen“ → Einschalten', 'Jarvis WLAN aus': '„WLAN festlegen“ → Ausschalten', 'Jarvis Bluetooth an': '„Bluetooth festlegen“ → Einschalten', 'Jarvis Bluetooth aus': '„Bluetooth festlegen“ → Ausschalten', 'Jarvis Timer': '„Timer starten“ mit Kurzbefehl-Eingabe in Sekunden', 'Jarvis Notiz': '„Notiz erstellen“ mit Kurzbefehl-Eingabe', 'Jarvis ChatGPT': '„Text“ mit Kurzbefehleingabe → „ChatGPT fragen“ (Temporärer Chat an, Diktieren aus)' };
+const SC_HINT = { 'Jarvis Licht an': '„Taschenlampe festlegen“ → Einschalten', 'Jarvis Licht aus': '„Taschenlampe festlegen“ → Ausschalten', 'Jarvis WLAN an': '„WLAN festlegen“ → Einschalten', 'Jarvis WLAN aus': '„WLAN festlegen“ → Ausschalten', 'Jarvis Bluetooth an': '„Bluetooth festlegen“ → Einschalten', 'Jarvis Bluetooth aus': '„Bluetooth festlegen“ → Ausschalten', 'Jarvis Timer': '„Timer starten“ mit Kurzbefehl-Eingabe in Sekunden', 'Jarvis Notiz': '„Notiz erstellen“ mit Kurzbefehl-Eingabe', 'Jarvis Briefing': 'heutige Termine an Jarvis senden (Anleitung in der Installationsanleitung)', 'Jarvis ChatGPT': '„Text“ mit Kurzbefehleingabe → „ChatGPT fragen“ (Temporärer Chat an, Diktieren aus)' };
 function renderHelp() {
   $('#cmdList').innerHTML = EXAMPLES.map(([c, t], i) => `<button class="cmd" type="button" data-i="${i}"><b>${esc(c)}</b>${esc(t)}</button>`).join('');
-  const rows = [['Jarvis ChatGPT', 'Frage', 'Sag in einem Satz Hallo.'], ['Jarvis Licht an', 'keine', ''], ['Jarvis Licht aus', 'keine', ''], ['Jarvis WLAN an', 'keine', ''], ['Jarvis WLAN aus', 'keine', ''], ['Jarvis Bluetooth an', 'keine', ''], ['Jarvis Bluetooth aus', 'keine', ''], [SC.vol, '0–100', '50'], [SC.timer, 'Sekunden', '10'], [SC.rem, 'Titel + Datum', 'Test von Jarvis\nkeine'], [SC.term, 'Titel + Datum', null], [SC.note, 'Text', 'Test von Jarvis'], [SC.app, 'App-Name', 'Kamera']];
+  const rows = [['Jarvis Briefing', 'keine', null], ['Jarvis Licht an', 'keine', ''], ['Jarvis Licht aus', 'keine', ''], ['Jarvis WLAN an', 'keine', ''], ['Jarvis WLAN aus', 'keine', ''], ['Jarvis Bluetooth an', 'keine', ''], ['Jarvis Bluetooth aus', 'keine', ''], [SC.vol, '0–100', '50'], [SC.timer, 'Sekunden', '10'], [SC.rem, 'Titel + Datum', 'Test von Jarvis\nkeine'], [SC.term, 'Titel + Datum', null], [SC.note, 'Text', 'Test von Jarvis'], [SC.app, 'App-Name', 'Kamera']];
   $('#scList').innerHTML = `<p class="note" style="margin-top:0">„Anlegen“ kopiert den Namen und öffnet einen neuen, leeren Kurzbefehl. Dort oben den Namen einfügen und die passende Aktion hinzufügen.</p>` + rows.map(([n, inp, test]) => `<div class="sc"><p>${esc(n)}<small>Aktion: ${esc(SC_HINT[n] || ('Eingabe: ' + inp))}</small></p><button class="btn" type="button" data-make="${esc(n)}">Anlegen</button>${test !== null ? `<button class="btn" type="button" data-n="${esc(n)}" data-t="${esc(test)}">Testen</button>` : ''}</div>`).join('') + `<p class="note">Kurzbefehl fehlt? Dann meldet iOS „Kurzbefehl nicht gefunden“. Namen genau so schreiben, inklusive Leerzeichen.</p>`;
 }
 $('#cmdList').addEventListener('click', e => { const b = e.target.closest('.cmd'); if (!b) return; show('jarvis'); submit(EXAMPLES[+b.dataset.i][1]); });
@@ -1673,7 +1734,8 @@ try { navigator.storage && navigator.storage.persist && navigator.storage.persis
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 if (settings.llmAuto && navigator.gpu) LLM.load();
 
-const params = new URLSearchParams(location.search), cmd = params.get('cmd'), gptAnswer = params.get('antwort');
+const params = new URLSearchParams(location.search), cmd = params.get('cmd'), gptAnswer = params.get('antwort'), calParam = params.get('briefing');
+if (calParam !== null) { settings.cal = { day: todayKey(), items: parseCal(calParam), at: Date.now() }; settings.lastBrief = 0; saveSettings(); history.replaceState(null, '', location.pathname); }
 /* Einrichtungs-Link: ?anrede=Name&ort=Stadt&form=du übernimmt Einstellungen einmalig */
 if (params.get('anrede') || params.get('ort') || params.get('form')) {
   if (params.get('anrede')) { settings.anrede = cap(params.get('anrede').slice(0, 40)); settings.onboarded = true; }
@@ -1684,7 +1746,7 @@ if (params.get('anrede') || params.get('ort') || params.get('form')) {
 if (gptAnswer) { history.replaceState(null, '', location.pathname); addMsg('j', gptAnswer.trim() + '\n\n(Antwort von ChatGPT)'); }
 hudTick(); setInterval(hudTick, 1000); hudWeather();
 if (!cmd && location.hash !== '#diag') setInterval(() => { if (document.visibilityState === 'visible') fetchWeatherNow(); }, 15 * 60e3);
-const bootWanted = !cmd && !gptAnswer && location.hash !== '#diag' && settings.onboarded && settings.boot;
+const bootWanted = !cmd && !gptAnswer && location.hash !== '#diag' && settings.onboarded && (settings.boot || calParam !== null);
 if (location.hash === '#diag') { setTimeout(diag, 500); }
 else if (bootWanted) { cloudReady.then(() => bootSequence()); }
 else if (cmd) { history.replaceState(null, '', location.pathname); cloudReady.then(() => submit(cmd)); }
