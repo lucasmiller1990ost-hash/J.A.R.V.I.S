@@ -208,7 +208,7 @@ textarea.in{min-height:80px;resize:vertical}
   </div>
   <div class="card" id="gptCard">
     <h3>ChatGPT-Abo nutzen</h3>
-    <p class="note" style="margin-top:0">Jarvis erledigt Befehle (Licht, Timer, Termine …) selbst und gibt alle freien Fragen an Ihre ChatGPT-App weiter. Das nutzt Ihr bestehendes Abo, ohne Zusatzkosten. Benötigt die ChatGPT-App und den Kurzbefehl „Jarvis ChatGPT“ (Anleitung unter Hilfe).</p>
+    <p class="note" style="margin-top:0">Jarvis erledigt Befehle (Licht, Timer, Termine …) selbst und gibt alle freien Fragen an Ihre ChatGPT-App weiter. Die Antwort erscheint dort. Das nutzt Ihr bestehendes Abo, ohne Zusatzkosten. Benötigt die ChatGPT-App und den Kurzbefehl „Jarvis ChatGPT“ (Anleitung unter Hilfe).</p>
     <label class="toggle"><span>Freie Fragen an ChatGPT geben</span><input type="checkbox" class="sw" id="sGpt"></label>
     <button class="btn" id="gptTest" type="button">Kurzbefehl testen</button>
   </div>
@@ -1325,7 +1325,7 @@ function gptPrompt(q) {
 }
 function askChatGPT(q) {
   const url = scURL('Jarvis ChatGPT', gptPrompt(q));
-  say(`${ack()} Ich frage ChatGPT.`, { noListen: true, actions: [{ label: 'ChatGPT fragen', kind: 'p', once: false, run: () => { SFX.ok(); go(url); } }] });
+  say(`${ack()} Ich gebe die Frage an ChatGPT weiter. Die Antwort erscheint in der ChatGPT-App.`, { noListen: true, actions: [{ label: 'ChatGPT fragen', kind: 'p', once: false, run: () => { SFX.ok(); go(url); } }] });
   setTimeout(() => go(url), 900);
 }
 async function tryWiki(q) {
@@ -1640,7 +1640,7 @@ const EXAMPLES = [
   ['Gedächtnis', 'Merke dir, dass ich meinen Kaffee schwarz trinke'], ['Gedächtnis', 'Merke dir: Projekt Website soll bis März fertig sein'], ['Gedächtnis', 'Was weißt du über mich?'],
   ['Gedächtnis', 'Vergiss Kaffee'], ['Anrede', 'Nenn mich Andreas'], ['Text', 'Diktat']
 ];
-const SC_HINT = { 'Jarvis Licht an': '„Taschenlampe festlegen“ → Einschalten', 'Jarvis Licht aus': '„Taschenlampe festlegen“ → Ausschalten', 'Jarvis WLAN an': '„WLAN festlegen“ → Einschalten', 'Jarvis WLAN aus': '„WLAN festlegen“ → Ausschalten', 'Jarvis Bluetooth an': '„Bluetooth festlegen“ → Einschalten', 'Jarvis Bluetooth aus': '„Bluetooth festlegen“ → Ausschalten', 'Jarvis Timer': '„Timer starten“ mit Kurzbefehl-Eingabe in Sekunden', 'Jarvis Notiz': '„Notiz erstellen“ mit Kurzbefehl-Eingabe', 'Jarvis ChatGPT': '„Ask ChatGPT“ → „Text sprechen“ → „URL codieren“ → „URL öffnen“ (Anleitung in der Installationsanleitung)' };
+const SC_HINT = { 'Jarvis Licht an': '„Taschenlampe festlegen“ → Einschalten', 'Jarvis Licht aus': '„Taschenlampe festlegen“ → Ausschalten', 'Jarvis WLAN an': '„WLAN festlegen“ → Einschalten', 'Jarvis WLAN aus': '„WLAN festlegen“ → Ausschalten', 'Jarvis Bluetooth an': '„Bluetooth festlegen“ → Einschalten', 'Jarvis Bluetooth aus': '„Bluetooth festlegen“ → Ausschalten', 'Jarvis Timer': '„Timer starten“ mit Kurzbefehl-Eingabe in Sekunden', 'Jarvis Notiz': '„Notiz erstellen“ mit Kurzbefehl-Eingabe', 'Jarvis ChatGPT': '„Text“ mit Kurzbefehleingabe → „ChatGPT fragen“ (Temporärer Chat an, Diktieren aus)' };
 function renderHelp() {
   $('#cmdList').innerHTML = EXAMPLES.map(([c, t], i) => `<button class="cmd" type="button" data-i="${i}"><b>${esc(c)}</b>${esc(t)}</button>`).join('');
   const rows = [['Jarvis ChatGPT', 'Frage', 'Sag in einem Satz Hallo.'], ['Jarvis Licht an', 'keine', ''], ['Jarvis Licht aus', 'keine', ''], ['Jarvis WLAN an', 'keine', ''], ['Jarvis WLAN aus', 'keine', ''], ['Jarvis Bluetooth an', 'keine', ''], ['Jarvis Bluetooth aus', 'keine', ''], [SC.vol, '0–100', '50'], [SC.timer, 'Sekunden', '10'], [SC.rem, 'Titel + Datum', 'Test von Jarvis\nkeine'], [SC.term, 'Titel + Datum', null], [SC.note, 'Text', 'Test von Jarvis'], [SC.app, 'App-Name', 'Kamera']];
